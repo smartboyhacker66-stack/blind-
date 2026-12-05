@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "66236014649",
+    "project_id": "blind-indian-tech-support",
+    "storage_bucket": "blind-indian-tech-support.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:66236014649:android:3dc901a854d76f45b1ade8",
+        "android_client_info": {
+          "package_name": "com.blindindiantech.blindcarrom"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "66236014649-6d6vtsb0lf28knjoin2utqp58e5ueggl.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.blindindiantech.blindcarrom",
+            "certificate_hash": "560bf2a40a8ff3e6aa1762aa55dd3800f6eaf48f"
+          }
+        },
+        {
+          "client_id": "66236014649-68k5vloesk80uai5vhj8pc79bkc5uol9.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB-NbRDR9UJJzo-4BiiHtKLRzF7LX6gvqw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "66236014649-68k5vloesk80uai5vhj8pc79bkc5uol9.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
