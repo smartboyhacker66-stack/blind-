@@ -18,7 +18,7 @@ object Synth {
     private fun n(sec: Double) = (RATE * sec).toInt()
     private fun noise() = rnd.nextFloat() * 2f - 1f
 
-    fun sound(name: String): FloatArray = cache.getOrPut(name) { build(name) }
+    fun sound(name: String): FloatArray = cache.getOrPut(name) { build2(name) ?: build(name) }
 
     private fun build(name: String): FloatArray = when (name) {
         "gun" -> { val a = FloatArray(n(0.35)); var lp = 0f
@@ -79,6 +79,94 @@ object Synth {
                 a[i] = (lp * exp(-t * 6) + sin(2 * PI * 80 * t) * exp(-t * 10) * 0.8 + (if (t > 0.15 && t < 0.2) sin(2 * PI * 2600 * t) * 0.3 else 0.0)).toFloat().coerceIn(-1f, 1f) }; a }
         "horn" -> FloatArray(n(0.5)) { i -> val t = i.toDouble() / RATE; ((sin(2 * PI * 420 * t) + sin(2 * PI * 530 * t)) * 0.3 * sin(PI * t / 0.5)).toFloat() }
         else -> FloatArray(n(0.05))
+    }
+
+
+    // ---------- बेहतर, ज़्यादा असली आवाज़ें ----------
+    private fun reson(src: FloatArray, f: Double, bw: Double): FloatArray {
+        val r = exp(-PI * bw / RATE); val c = 2 * r * kotlin.math.cos(2 * PI * f / RATE)
+        val out = FloatArray(src.size); var y1 = 0.0; var y2 = 0.0
+        for (i in src.indices) { val y = src[i] + c * y1 - r * r * y2; out[i] = y.toFloat(); y2 = y1; y1 = y }
+        val mx = out.maxOf { abs(it) }.coerceAtLeast(1e-6f)
+        for (i in out.indices) out[i] /= mx
+        return out
+    }
+    private fun lowp(src: FloatArray, a: Float): FloatArray { val o = FloatArray(src.size); var y = 0f; for (i in src.indices) { y += (src[i] - y) * a; o[i] = y }; return o }
+    private fun echo(src: FloatArray, taps: List<Pair<Double, Float>>): FloatArray {
+        val extra = n(taps.maxOf { it.first } + 0.3)
+        val o = FloatArray(src.size + extra)
+        for (i in src.indices) o[i] += src[i]
+        for ((d, g) in taps) { val off = n(d); var lp = 0f; for (i in src.indices) { lp += (src[i] - lp) * 0.3f; o[i + off] += lp * g } }
+        return o
+    }
+    private fun norm(a: FloatArray, peak: Float = 0.9f): FloatArray { val mx = a.maxOf { abs(it) }.coerceAtLeast(1e-6f); for (i in a.indices) a[i] = a[i] / mx * peak; return a }
+
+    private fun build2(name: String): FloatArray? = when (name) {
+        "gun" -> {
+            val a = FloatArray(n(0.5)); var lp = 0f
+            for (i in a.indices) { val t = i.toDouble() / RATE; lp += (noise() - lp) * 0.7f
+                val crack = noise() * exp(-t * 90) * 1.0
+                val body = lp * exp(-t * 22) * 0.9
+                val thump = sin(2 * PI * (110 - 60 * t.coerceAtMost(0.2)) * t) * exp(-t * 18) * 0.9
+                a[i] = (crack + body + thump).toFloat() }
+            norm(echo(a, listOf(Pair(0.09, 0.35f), Pair(0.21, 0.18f), Pair(0.37, 0.08f))))
+        }
+        "reload" -> {
+            val a = FloatArray(n(1.0))
+            fun hit(at: Double, f: Double, len: Double, g: Float) { val s = n(at); for (i in 0 until n(len)) if (s + i < a.size) { val t = i.toDouble() / RATE
+                a[s + i] += ((sin(2 * PI * f * t) * 0.6 + noise() * 0.5) * exp(-t / (len / 5)) * g).toFloat() } }
+            hit(0.0, 700.0, 0.07, 0.8f); hit(0.12, 300.0, 0.05, 0.6f)   // मैगज़ीन निकली
+            hit(0.45, 400.0, 0.08, 0.9f); hit(0.5, 1500.0, 0.03, 0.5f)  // मैगज़ीन लगी
+            hit(0.72, 1200.0, 0.06, 0.9f); hit(0.82, 900.0, 0.08, 1.0f) // स्लाइड खींचकर छोड़ी
+            norm(a)
+        }
+        "slice" -> {
+            val a = FloatArray(n(0.6)); var hp = 0f; var lpn = 0f
+            for (i in a.indices) { val t = i.toDouble() / RATE
+                val nz = noise(); hp = nz - lpn; lpn += (nz - lpn) * 0.4f
+                val shing = if (t < 0.22) (hp * 0.6 + sin(2 * PI * (2500 + 6000 * t) * t) * 0.35) * sin(PI * t / 0.22) else 0.0
+                val wet = if (t > 0.1) noise() * exp(-(t - 0.1) * 9) * 0.5 * (0.5 + 0.5 * sin(2 * PI * 32 * t)) else 0.0
+                a[i] = (shing + wet).toFloat() }
+            norm(lowp(a, 0.85f).let { l -> FloatArray(a.size) { k -> a[k] * 0.7f + l[k] * 0.3f } })
+        }
+        "splash" -> {
+            val a = FloatArray(n(0.6)); var lp = 0f
+            for (i in a.indices) { val t = i.toDouble() / RATE; lp += (noise() - lp) * 0.25f; a[i] = (lp * exp(-t * 7) * 0.8).toFloat() }
+            for (k in 0..6) { val s = n(0.04 + k * 0.05 + rnd.nextDouble() * 0.03); for (i in 0 until n(0.05)) if (s + i < a.size) a[s + i] += (sin(2 * PI * (300 + 700 * i.toDouble() / n(0.05)) * i / RATE) * exp(-i / 300.0) * 0.4).toFloat() }
+            norm(a)
+        }
+        "boom" -> {
+            val a = FloatArray(n(2.0)); var lp = 0f
+            for (i in a.indices) { val t = i.toDouble() / RATE; val cut = (0.35 * exp(-t * 3.0) + 0.02).toFloat(); lp += (noise() - lp) * cut
+                val sub = sin(2 * PI * (62 - 28 * t.coerceAtMost(1.0)) * t) * exp(-t * 2.4)
+                val deb = if (t > 0.25 && rnd.nextInt(900) == 0) noise() * 0.8 else 0.0
+                a[i] = (sub * 1.0 + lp * exp(-t * 3.5) * 1.6 + deb * exp(-t * 2)).toFloat() }
+            norm(echo(a, listOf(Pair(0.18, 0.4f), Pair(0.4, 0.22f))), 0.95f)
+        }
+        "groan" -> {
+            val len = n(0.9); val src = FloatArray(len); var ph = 0.0
+            for (i in 0 until len) { val t = i.toDouble() / RATE
+                val f0 = (125 - 35 * t) * (1 + 0.025 * sin(2 * PI * 5.5 * t)); ph += f0 / RATE; val saw = 2 * (ph - kotlin.math.floor(ph + 0.5))
+                src[i] = (saw * 0.9 + noise() * 0.12).toFloat() }
+            val f1 = reson(src, 620.0, 90.0); val f2 = reson(src, 1150.0, 130.0); val f3 = reson(src, 2500.0, 200.0)
+            val o = FloatArray(len)
+            for (i in 0 until len) { val t = i.toDouble() / RATE; val env = (sin(PI * t / 0.9).coerceAtLeast(0.0) * (0.4 + 0.6 * exp(-t * 1.5))).toFloat()
+                o[i] = (f1[i] * 0.6f + f2[i] * 0.35f + f3[i] * 0.1f) * env }
+            norm(o, 0.8f)
+        }
+        "step" -> {
+            val a = FloatArray(n(0.16)); var lp = 0f
+            for (i in a.indices) { val t = i.toDouble() / RATE; lp += (noise() - lp) * 0.18f
+                a[i] = (lp * exp(-t * 34) * 1.3 + sin(2 * PI * 85 * t) * exp(-t * 45) * 0.6 + (if (t in 0.07..0.12) noise() * 0.25 * exp(-(t - 0.07) * 60) else 0.0)).toFloat() }
+            norm(a, 0.8f)
+        }
+        "pin" -> FloatArray(n(0.35)) { i -> val t = i.toDouble() / RATE; (sin(2 * PI * 3600 * t) * exp(-t * 28) * 0.7 + sin(2 * PI * 5200 * t) * exp(-t * 45) * 0.4 + (if (t > 0.12 && t < 0.15) noise() * 0.5 else 0.0)).toFloat() }
+        "mine" -> FloatArray(n(0.3)) { i -> val t = i.toDouble() / RATE; (sin(2 * PI * 700 * t) * exp(-t * 40) * 0.8 + (if (t > 0.12) sin(2 * PI * 950 * t) * exp(-(t - 0.12) * 40) * 0.8 else 0.0)).toFloat() }
+        "pickup" -> FloatArray(n(0.45)) { i -> val t = i.toDouble() / RATE; val f = if (t < 0.12) 660.0 else if (t < 0.24) 880.0 else 1320.0; (sin(2 * PI * f * t) * exp(-(t % 0.12) * 14) * 0.6).toFloat() }
+        "heal" -> FloatArray(n(0.7)) { i -> val t = i.toDouble() / RATE; ((sin(2 * PI * 523 * t) + sin(2 * PI * 659 * t) * 0.8 + sin(2 * PI * 784 * t) * 0.6) * exp(-t * 4) * 0.25).toFloat() }
+        "beep" -> FloatArray(n(0.14)) { i -> val t = i.toDouble() / RATE; (sin(2 * PI * 880 * t) * sin(PI * t / 0.14) * 0.7).toFloat() }
+        "thud" -> FloatArray(n(0.2)) { i -> val t = i.toDouble() / RATE; (sin(2 * PI * 60 * t) * exp(-t * 22) * 0.9 + noise() * exp(-t * 60) * 0.3).toFloat() }
+        else -> null
     }
 
     /** pan -1 बायाँ, +1 दायाँ. vol 0..1. rate: ऊँचाई बदलने के लिए (1 = सामान्य, <1 धीमा/मोटा). */

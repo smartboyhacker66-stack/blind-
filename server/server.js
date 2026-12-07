@@ -39,7 +39,7 @@ function createApp(store, hub, opts = {}) {
   const OFFICIAL_EMAIL = (process.env.OFFICIAL_EMAIL || 'bits.headquarter505@gmail.com').toLowerCase();
   const OFFICIAL_NAME = 'Blind Indian Tech Support';
   const googleVerify = opts.googleVerifier || makeGoogleVerifier({ clientId: process.env.GOOGLE_WEB_CLIENT_ID || '', fetchJwks: fetchGoogleJwks });
-  const legacyAuth = opts.legacyAuth !== false && process.env.ALLOW_LEGACY_LOGIN !== '0';   // यूज़रनेम लॉगिन बंद; ईमेल कोड से लॉगिन चालू   // उत्पादन में हमेशा बंद: यूज़रनेम/पासवर्ड से रजिस्टर और लॉगिन नहीं
+  const legacyAuth = opts.googleOnly !== true && opts.legacyAuth !== false && process.env.ALLOW_LEGACY_LOGIN !== '0';   // यूज़रनेम लॉगिन बंद; ईमेल कोड से लॉगिन चालू   // उत्पादन में हमेशा बंद: यूज़रनेम/पासवर्ड से रजिस्टर और लॉगिन नहीं
   const googleOnly = !legacyAuth;
   const mailer = opts.mailer || makeMailer(process.env);
   const adminPanelToken = opts.adminToken !== undefined ? opts.adminToken : (process.env.ADMIN_PANEL_TOKEN || '');

@@ -32,7 +32,7 @@ const mailer = {
 let clock = 0;
 const store = new MemoryStore(); const hub = new Hub(); const banned = new Set(); const ctl = makeCtl(store, banned, hub);
 const race = new Race(() => clock);
-const server = createApp(store, hub, { ctl, banned, race, mailer, googleVerifier: makeGoogleVerifier({ clientId: CLIENT, fetchJwks: async () => [jwk] }) });
+const server = createApp(store, hub, { ctl, banned, race, mailer, legacyAuth: false, googleVerifier: makeGoogleVerifier({ clientId: CLIENT, fetchJwks: async () => [jwk] }) });
 function call(port, method, path, body, tok) {
   return new Promise((resolve, reject) => {
     const data = body ? JSON.stringify(body) : null;
