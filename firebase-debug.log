@@ -1,21 +1,21 @@
-[debug] [2026-12-08T11:41:45.193Z] ----------------------------------------------------------------------
-[debug] [2026-12-08T11:41:45.197Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\LENOVO\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js apps:sdkconfig android 1:602243358817:android:aa0b14dedd1d5e5b68ca20 --out app\google-services.json
-[debug] [2026-12-08T11:41:45.197Z] CLI Version:   15.38.1
-[debug] [2026-12-08T11:41:45.198Z] Platform:      win32
-[debug] [2026-12-08T11:41:45.198Z] Node Version:  v26.13.0
-[debug] [2026-12-08T11:41:45.198Z] Detected Agent: unknown
-[debug] [2026-12-08T11:41:45.198Z] Time:          Tue Dec 08 2026 17:11:45 GMT+0530 (India Standard Time)
-[debug] [2026-12-08T11:41:45.198Z] ----------------------------------------------------------------------
+[debug] [2026-12-08T12:57:21.478Z] ----------------------------------------------------------------------
+[debug] [2026-12-08T12:57:21.494Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\LENOVO\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js apps:sdkconfig android 1:602243358817:android:aa0b14dedd1d5e5b68ca20 --out app\google-services.json
+[debug] [2026-12-08T12:57:21.494Z] CLI Version:   15.38.1
+[debug] [2026-12-08T12:57:21.494Z] Platform:      win32
+[debug] [2026-12-08T12:57:21.495Z] Node Version:  v26.13.0
+[debug] [2026-12-08T12:57:21.495Z] Detected Agent: unknown
+[debug] [2026-12-08T12:57:21.495Z] Time:          Tue Dec 08 2026 18:27:21 GMT+0530 (India Standard Time)
+[debug] [2026-12-08T12:57:21.495Z] ----------------------------------------------------------------------
 [debug] 
-[debug] [2026-12-08T11:41:45.221Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
-[debug] [2026-12-08T11:41:45.221Z] > authorizing via signed-in user (bits.headquarter505@gmail.com)
-[debug] [2026-12-08T11:41:45.243Z] Checked if tokens are valid: true, expires at: 1796732233236
-[debug] [2026-12-08T11:41:45.243Z] Checked if tokens are valid: true, expires at: 1796732233236
-[debug] [2026-12-08T11:41:45.245Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/-/androidApps/1:602243358817:android:aa0b14dedd1d5e5b68ca20/config [none]
-[debug] [2026-12-08T11:41:45.991Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/-/androidApps/1:602243358817:android:aa0b14dedd1d5e5b68ca20/config 403
-[debug] [2026-12-08T11:41:45.991Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/-/androidApps/1:602243358817:android:aa0b14dedd1d5e5b68ca20/config {"error":{"code":403,"message":"The caller does not have permission","status":"PERMISSION_DENIED"}}
-[debug] [2026-12-08T11:41:45.994Z] Request to https://firebase.googleapis.com/v1beta1/projects/-/androidApps/1:602243358817:android:aa0b14dedd1d5e5b68ca20/config had HTTP Error: 403, The caller does not have permission
-[debug] [2026-12-08T11:41:46.281Z] FirebaseError: Request to https://firebase.googleapis.com/v1beta1/projects/-/androidApps/1:602243358817:android:aa0b14dedd1d5e5b68ca20/config had HTTP Error: 403, The caller does not have permission
+[debug] [2026-12-08T12:57:21.531Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-12-08T12:57:21.531Z] > authorizing via signed-in user (bits.headquarter505@gmail.com)
+[debug] [2026-12-08T12:57:21.578Z] Checked if tokens are valid: true, expires at: 1796735978932
+[debug] [2026-12-08T12:57:21.578Z] Checked if tokens are valid: true, expires at: 1796735978932
+[debug] [2026-12-08T12:57:21.579Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/-/androidApps/1:602243358817:android:aa0b14dedd1d5e5b68ca20/config [none]
+[debug] [2026-12-08T12:57:22.349Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/-/androidApps/1:602243358817:android:aa0b14dedd1d5e5b68ca20/config 403
+[debug] [2026-12-08T12:57:22.349Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/-/androidApps/1:602243358817:android:aa0b14dedd1d5e5b68ca20/config {"error":{"code":403,"message":"The caller does not have permission","status":"PERMISSION_DENIED"}}
+[debug] [2026-12-08T12:57:22.351Z] Request to https://firebase.googleapis.com/v1beta1/projects/-/androidApps/1:602243358817:android:aa0b14dedd1d5e5b68ca20/config had HTTP Error: 403, The caller does not have permission
+[debug] [2026-12-08T12:57:22.558Z] FirebaseError: Request to https://firebase.googleapis.com/v1beta1/projects/-/androidApps/1:602243358817:android:aa0b14dedd1d5e5b68ca20/config had HTTP Error: 403, The caller does not have permission
     at responseToError (C:\Users\LENOVO\AppData\Roaming\npm\node_modules\firebase-tools\lib\responseToError.js:53:12)
     at RetryOperation._fn (C:\Users\LENOVO\AppData\Roaming\npm\node_modules\firebase-tools\lib\apiv2.js:470:77)
     at process.processTicksAndRejections (node:internal/process/task_queues:104:5)

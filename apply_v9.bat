@@ -85,6 +85,23 @@ echo.
 
 call :blip
 echo Step 4 of 6: Firebase mein fingerprints aur google-services.json
+if exist firebase_project_id.txt set /p PROJ=<firebase_project_id.txt
+if not defined PROJ (
+  echo   Neeche Firebase projects ki list hai. Apna Project ID copy karke paste kijiye.
+  call firebase projects:list
+  set /p PROJ=  Project ID yahan paste kijiye aur Enter dabaiye: 
+  > firebase_project_id.txt echo !PROJ!
+)
+where gcloud >nul 2>&1
+if errorlevel 1 (
+  echo   gcloud nahin mila. Google Cloud CLI install karke dobara chalaiye. API step skip.
+) else (
+  set "GACC="
+  for /f "usebackq delims=" %%A in (`gcloud auth list --filter^=status:ACTIVE --format^="value(account)" 2^>nul`) do set "GACC=%%A"
+  if not defined GACC call gcloud auth login
+  echo   Firebase APIs chalu ho rahi hain...
+  call gcloud services enable firebase.googleapis.com firebasemanagement.googleapis.com --project=!PROJ!
+)
 set "APPID="
 if exist firebase_app_id.txt set /p APPID=<firebase_app_id.txt
 if "!APPID!"=="" (
