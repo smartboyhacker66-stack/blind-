@@ -1,0 +1,30 @@
+Google से sign in (ऐप वाला हिस्सा): जानबूझकर अलग रखा गया है
+============================================================
+क्यों अलग: इसमें नई लाइब्रेरी जुड़ती हैं और मैं उन्हें यहाँ कंपाइल करके नहीं देख सकता.
+मुख्य ज़िप का बिल्ड इसके बिना सुरक्षित चलता है. सर्वर वाला हिस्सा पहले से तैयार और जाँचा हुआ है
+(Google से लॉगिन, पुराने खाते का Google में migrate, आधिकारिक verified निशान).
+
+पहले आपको Google Cloud में यह करना है (मैं नहीं कर सकता):
+1. console.cloud.google.com में एक प्रोजेक्ट बनाइए.
+2. "OAuth consent screen" भरिए (ऐप का नाम Blind Hub, support ईमेल).
+3. Credentials > Create credentials > OAuth client ID:
+   क. Application type "Web application": इसकी Client ID ही GOOGLE_WEB_CLIENT_ID है.
+   ख. Application type "Android": package name com.blindindiantech.blindcarrom और अपनी
+      साइनिंग चाबी का SHA-1. (Play Store पर ऐप डालने के बाद Play App Signing वाला SHA-1 भी जोड़िए.)
+4. Render सर्वर के Environment में दो मान जोड़िए:
+   GOOGLE_WEB_CLIENT_ID = (ऊपर वाली Web Client ID)
+   OFFICIAL_EMAIL = bits.headquarter505@gmail.com   (न दें तो यही डिफ़ॉल्ट है)
+
+ऐप में जोड़ने के कदम (जब तैयार हों, "Google वाला हिस्सा जोड़ो" लिखकर मुझे भेजिए, मैं ख़ुद जोड़ दूँगा):
+- app/build.gradle के dependencies में:
+    implementation "androidx.credentials:credentials:1.3.0"
+    implementation "androidx.credentials:credentials-play-services-auth:1.3.0"
+    implementation "com.google.android.libraries.identity.googleid:googleid:1.1.1"
+- GoogleSignIn.kt को app/src/main/java/com/blindindiantech/blindcarrom/ में रखिए.
+- strings.xml में google_web_client_id जोड़िए (दोनों भाषाओं में एक ही मान).
+- ऑनलाइन लॉगिन स्क्रीन में "Google से लॉगिन" बटन: टोकन मिलने पर POST /api/login/google {idToken},
+  और सफल जवाब पर वही कोड जो सामान्य लॉगिन के बाद चलता है (Net.saveSession, फिर लॉबी).
+- पुराने खातों के लिए लॉबी में "अपना खाता Google से जोड़ें" बटन: टोकन मिलने पर POST /api/google/link {idToken}
+  (लॉगिन के साथ). इसी से उनका वही खाता, वही गेम रुपये और वही नाम Google से जुड़ जाता है; डेटाबेस नहीं मिटता.
+
+ज़रूरी: यह भाग तभी काम करेगा जब ऊपर के Google Cloud वाले कदम हो चुके हों. बिल्ड फ़ेल हुआ तो लॉग भेजिए.
