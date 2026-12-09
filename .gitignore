@@ -1,0 +1,26 @@
+
+# गुप्त फ़ाइलें: कभी GitHub पर नहीं
+*-adminsdk-*.json
+*.iml
+*.jks
+*.keystore
+.DS_Store
+.gradle/
+.idea/
+_upd.*
+build/
+captures/
+electron/assets/
+electron/dist/
+electron/node_modules/
+fingerprints.txt
+firebase-key.json
+firebase_app_id.txt
+firebase_project_id.txt
+keystore_base64.txt
+keystore_info.txt
+local.properties
+node_modules/
+server/firebase-key.json
+server/node_modules/
+upload.jks
