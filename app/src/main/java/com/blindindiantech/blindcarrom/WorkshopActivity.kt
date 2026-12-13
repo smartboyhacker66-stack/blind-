@@ -222,9 +222,9 @@ class WorkshopActivity : AppCompatActivity() {
         val amt = text("", 28f, true)
         fun upd() { amt.text = L.tr("$litres लीटर = ₹${litres * price}", "$litres litres = ₹${litres * price}"); amt.contentDescription = amt.text }
         litres = litres.coerceIn(1, 200); upd()
-        btn(L.tr("एक लीटर बढ़ाइए", "Add one litre")) { if (litres < 200) litres++; Synth.play("click"); upd(); speak(amt.text.toString()) }
-        btn(L.tr("एक लीटर घटाइए", "Remove one litre")) { if (litres > 1) litres--; Synth.play("click"); upd(); speak(amt.text.toString()) }
-        btn(L.tr("दस लीटर बढ़ाइए", "Add ten litres")) { litres = minOf(200, litres + 10); Synth.play("click"); upd(); speak(amt.text.toString()) }
+        btn(L.tr("एक लीटर बढ़ाइए", "Add one litre")) { if (litres < 200) litres++;  upd(); speak(amt.text.toString()) }
+        btn(L.tr("एक लीटर घटाइए", "Remove one litre")) { if (litres > 1) litres--;  upd(); speak(amt.text.toString()) }
+        btn(L.tr("दस लीटर बढ़ाइए", "Add ten litres")) { litres = minOf(200, litres + 10);  upd(); speak(amt.text.toString()) }
         btn(L.tr("पेट्रोल डलवाइए", "Pour the petrol")) { pour(vid, price) }
         btn(L.tr("पीछे", "Back"), "back") { vehicleScreen(vid) }
         handler.postDelayed({ if (!destroyed) speak(ask) }, 400)
@@ -241,13 +241,13 @@ class WorkshopActivity : AppCompatActivity() {
             if (destroyed) return@bg
             if (!r.ok) { busy = false; speak(if (r.code == 402) L.tr("गेम रुपये कम हैं.", "Not enough game rupees.") else L.tr("कुछ गड़बड़ हुई.", "Something went wrong.")); return@bg }
             speak(L.tr("नोज़ल लगा दिया. पेट्रोल डल रहा है.", "Nozzle in. Pouring petrol."))
-            Synth.play("click")
+            
             val total = (n * 900L).coerceAtMost(8000L)
             var t = 600L
             while (t < total) { handler.postDelayed({ if (!destroyed) Synth.play("fuel", 0f, 0.9f) }, t); t += 900 }
             handler.postDelayed({
                 busy = false
-                if (!destroyed) { Synth.play("click"); Sfx.play("cash_register", 1f); receipt(L.tr("$n लीटर डल गया. ₹$cost कट गए.", "$n litres poured. ₹$cost deducted.")); Wallet.pull(this) { }; refresh() }
+                if (!destroyed) {  Sfx.play("cash_register", 1f); receipt(L.tr("$n लीटर डल गया. ₹$cost कट गए.", "$n litres poured. ₹$cost deducted.")); Wallet.pull(this) { }; refresh() }
             }, total + 800)
         })
     }

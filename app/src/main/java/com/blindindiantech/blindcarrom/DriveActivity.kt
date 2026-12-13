@@ -93,9 +93,9 @@ class DriveActivity : AppCompatActivity() {
         live(L.tr("तैयार. गैस चालू कीजिए.", "Ready. Turn the gas on."))
         Ui.button(this, root, L.tr("गैस चालू या बंद", "Gas on or off")) { gas = !gas; if (gas) brake = false; say(if (gas) L.tr("गैस चालू", "Gas on") else L.tr("गैस बंद", "Gas off")) }
         Ui.button(this, root, L.tr("ब्रेक लगाएँ या छोड़ें", "Brake on or off")) { brake = !brake; if (brake) gas = false; say(if (brake) L.tr("ब्रेक लगा", "Brake on") else L.tr("ब्रेक छूटा", "Brake released")) }
-        Ui.button(this, root, L.tr("बाएँ मोड़ें", "Steer left")) { steer = (steer - 1).coerceAtLeast(-2); Synth.play("click", -0.8f, 0.7f); say(steerText(), false) }
-        Ui.button(this, root, L.tr("दाएँ मोड़ें", "Steer right")) { steer = (steer + 1).coerceAtMost(2); Synth.play("click", 0.8f, 0.7f); say(steerText(), false) }
-        Ui.button(this, root, L.tr("सीधा करें", "Straighten")) { steer = 0; Synth.play("click"); say(steerText(), false) }
+        Ui.button(this, root, L.tr("बाएँ मोड़ें", "Steer left")) { steer = (steer - 1).coerceAtLeast(-2);  say(steerText(), false) }
+        Ui.button(this, root, L.tr("दाएँ मोड़ें", "Steer right")) { steer = (steer + 1).coerceAtMost(2);  say(steerText(), false) }
+        Ui.button(this, root, L.tr("सीधा करें", "Straighten")) { steer = 0;  say(steerText(), false) }
         Ui.button(this, root, L.tr("हॉर्न", "Horn")) { Synth.play("horn", 0f, 1f) }
         Ui.button(this, root, L.tr("हालत बताइए", "Tell me the status")) { say(report()) }
         Ui.button(this, root, L.tr("रुकिए और बाहर आइए", "Stop and exit")) { save(); menu() }

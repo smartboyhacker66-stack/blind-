@@ -73,7 +73,6 @@ object Synth {
         "fuel" -> { val a = FloatArray(n(1.0)); var lp = 0f
             for (i in a.indices) { val t = i.toDouble() / RATE; lp += (noise() - lp) * 0.07f
                 a[i] = (lp * 2.2f * (0.8f + 0.2f * sin(2 * PI * 11 * t).toFloat()) * 0.7f + sin(2 * PI * (350 + 150 * sin(2 * PI * 3 * t)) * t).toFloat() * 0.05f).coerceIn(-1f, 1f) }; a }
-        "click" -> FloatArray(n(0.05)) { i -> (sin(2 * PI * 900 * i / RATE) * exp(-i / 150.0) * 0.8).toFloat() }
         "crash" -> { val a = FloatArray(n(0.8)); var lp = 0f
             for (i in a.indices) { val t = i.toDouble() / RATE; lp += (noise() - lp) * 0.4f
                 a[i] = (lp * exp(-t * 6) + sin(2 * PI * 80 * t) * exp(-t * 10) * 0.8 + (if (t > 0.15 && t < 0.2) sin(2 * PI * 2600 * t) * 0.3 else 0.0)).toFloat().coerceIn(-1f, 1f) }; a }

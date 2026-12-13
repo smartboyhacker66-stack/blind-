@@ -56,9 +56,9 @@ let n = 0; const ok = (m) => console.log(`${++n} ठीक: ${m}`);
   ok('पंचर पैच Golden Pass वाले पर भी चला; सामने वाली बाइक धीमी हुई; पैच एक बार में ख़त्म');
 
   const srv2 = createApp(new MemoryStore(), new Hub(), {}); await new Promise((r2) => srv2.listen(0, '127.0.0.1', r2));
-  r = await call(srv2.address().port, 'GET', '/api/ping'); assert.strictEqual(r.body.version, '2.1.0'); assert.strictEqual(r.body.google, undefined);
+  r = await call(srv2.address().port, 'GET', '/api/ping'); assert.strictEqual(r.body.version, '2.4.0'); assert.strictEqual(r.body.google, undefined);
   srv2.close();
-  ok('/api/ping में अब Google का कोई संकेत नहीं, version 2.1.0');
+  ok('/api/ping में अब Google का कोई संकेत नहीं, version 2.4.0');
 
   console.log('\nसारी v9.1 जाँचें पास'); server.close(); process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

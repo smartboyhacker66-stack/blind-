@@ -87,7 +87,7 @@ object Sfx {
         "ding", "empty", "gem", "horn", "spinner", "step", "swish", "thud",
         "gun", "reload", "slice", "splash", "boom", "groan", "pickup", "beep", "soul",
         "granite_blast",
-        "click", "crash", "drill", "fuel", "hammer", "heal",
+        "crash", "drill", "fuel", "hammer", "heal",
         "khatpat", "mine", "pin", "ping", "route_central_ghatkopar_en", "route_central_ghatkopar_hi",
         "route_harbour_goregaon_en", "route_harbour_goregaon_hi", "route_harbour_panvel_en", "route_harbour_panvel_hi", "route_rajdhani_en", "route_rajdhani_hi",
         "route_transharbour_panvel_en", "route_transharbour_panvel_hi", "route_transharbour_vashi_en", "route_transharbour_vashi_hi", "tick", "wrench",
