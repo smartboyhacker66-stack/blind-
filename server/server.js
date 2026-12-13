@@ -247,7 +247,7 @@ function createApp(store, hub, opts = {}) {
       return res.end(html);
     }
 
-    if (path === '/api/ping') return send(res, 200, { ok: true, t: Date.now(), store: store.kind, version: '2.1.3' });
+    if (path === '/api/ping') return send(res, 200, { ok: true, t: Date.now(), store: store.kind, version: '2.4.0' });
 
     if (admin && req.method === 'POST' && path === `/tg/${admin.secret}`) {
       if (req.headers['x-telegram-bot-api-secret-token'] !== admin.secret) return send(res, 403, { error: 'forbidden' });
