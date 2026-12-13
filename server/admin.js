@@ -37,7 +37,8 @@ const HELP = [
   '/rate N : 1 सिक्का = N गेम रुपये',
   '/promooff कोड : प्रोमो कोड बंद करें',
   '/routeadd (टेक्स्ट में रूट), /routes, /routeprice ID रकम, /routeon ID, /routeoff ID',
-  '/release : एडमिन का ताला खोलें',
+  '/find NAME : find a player by name, pick them, enter amount, confirm; it is logged and they are notified',
+  '/ledger : last 10 balance additions made from the bot',  '/release : एडमिन का ताला खोलें',
 ].join('\n');
 
 function secretFor(token) { return crypto.createHash('sha256').update(String(token)).digest('hex').slice(0, 32); }
@@ -73,7 +74,7 @@ function createAdmin({ store, hub, token, ctl, send, del, passHash, sendFile }) 
   const out = send || ((chatId, text, extra) => telegramSend(token, chatId, text, extra));
   const remove = del || ((chatId, messageId) => telegramDelete(token, chatId, messageId));
   const outFile = sendFile || ((chatId, buf, filename, caption, markup) => telegramSendFile(token, chatId, buf, filename, caption, markup));
-  const pendingOp = new Map();     // चैट -> 'allot' | 'reset' (बटन दबने के बाद अगला संदेश आईडी (और रकम) है)
+  const pendingOp = new Map(); const pendingPick = new Map();     // चैट -> 'allot' | 'reset' (बटन दबने के बाद अगला संदेश आईडी (और रकम) है)
   const awaiting = new Map();      // वे चैट जो पासवर्ड भेजने वाली हैं
   const fails = { n: 0, until: 0 };
   let adminId;           // undefined = अभी पढ़ा नहीं, null = कोई एडमिन नहीं
@@ -124,7 +125,43 @@ function createAdmin({ store, hub, token, ctl, send, del, passHash, sendFile }) 
     await out(chat, `${rec.name} का बैलेंस रीसेट हुआ. नया बैलेंस: ${nb}.`, KEYBOARD);
   }
 
-  async function handleUpdate(u) {
+    // ---- Find a player by name, pick them, enter amount, confirm, log, notify ----
+  async function findPlayers(chat, q) {
+    const term = String(q || '').trim().toLowerCase();
+    if (term.length < 2) return void (await out(chat, 'Use: /find NAME (at least 2 characters)'));
+    const hits = (await store.listUsers(5000)).filter((u) => String(u.nameLower || '').includes(term)).slice(0, 6);
+    if (!hits.length) return void (await out(chat, 'No player found with that name.'));
+    const rows = hits.map((u) => [{ text: `${u.name} (balance ${Number(u.balance) || 0})`, callback_data: `f_pick:${u.id}` }]);
+    return void (await out(chat, 'Choose the player:', { reply_markup: { inline_keyboard: rows } }));
+  }
+
+  async function askConfirm(chat, id, amtRaw) {
+    const amt = Number(String(amtRaw).trim());
+    if (!Number.isInteger(amt) || amt <= 0 || amt > MAX_ALLOT) return void (await out(chat, `Amount must be a whole number from 1 to ${MAX_ALLOT}.`));
+    const rec = await store.getUser(id);
+    if (!rec) return void (await out(chat, 'This account no longer exists.'));
+    return void (await out(chat, `Confirm: add ${amt} game money to ${rec.name}? (current balance ${Number(rec.balance) || 0})`, { reply_markup: { inline_keyboard: [[{ text: 'Yes, add', callback_data: `f_ok:${id}:${amt}` }, { text: 'No', callback_data: 'f_no' }]] } }));
+  }
+
+  async function confirmAllot(chat, id, amt) {
+    if (!Number.isInteger(amt) || amt <= 0 || amt > MAX_ALLOT) return void (await out(chat, 'Invalid amount.'));
+    const rec = await store.getUser(id);
+    if (!rec || !auth.isOurId(id)) return void (await out(chat, 'This account no longer exists.'));
+    const nb = await store.adjustBalance(id, amt);
+    const ledger = JSON.parse((await store.getSetting('adminLedger')) || '[]');
+    ledger.unshift({ at: new Date().toISOString(), by: 'admin', to: id, name: rec.name, amount: amt, newBalance: nb });
+    await store.setSetting('adminLedger', JSON.stringify(ledger.slice(0, 300)));
+    await store.pushInbox(id, `${amt} game money has been added to your balance. New balance: ${nb}.`);
+    return void (await out(chat, `Added ${amt} to ${rec.name}. New balance: ${nb}. Logged, and the player has been notified.`, KEYBOARD));
+  }
+
+  async function showLedger(chat) {
+    const ledger = JSON.parse((await store.getSetting('adminLedger')) || '[]').slice(0, 10);
+    if (!ledger.length) return void (await out(chat, 'No transactions logged yet.'));
+    const lines = ledger.map((e) => `${String(e.at).slice(0, 16).replace('T', ' ')} | ${e.name} | +${e.amount} | balance ${e.newBalance}`);
+    return void (await out(chat, 'Last transactions:\n' + lines.join('\n'), KEYBOARD));
+  }
+async function handleUpdate(u) {
     if (u && u.callback_query) return handleCallback(u.callback_query);
     const m = u && u.message;
     if (!m || typeof m.text !== 'string' || !m.chat) return;
@@ -189,13 +226,18 @@ function createAdmin({ store, hub, token, ctl, send, del, passHash, sendFile }) 
     // बटन वाला तरीक़ा: पहले बटन, फिर अगले संदेश में आईडी (और रकम)
     if (text === 'Allot Money') { pendingOp.set(String(chat), 'allot'); return void (await out(chat, 'ऐसे भेजिए: आईडी रकम\nउदाहरण: abcdefghijklmnop 5000', KEYBOARD)); }
     if (text === 'Reset Balance') { pendingOp.set(String(chat), 'reset'); return void (await out(chat, 'ऐसे भेजिए: आईडी [रकम]. रकम न दें तो 20000.', KEYBOARD)); }
-    const op = pendingOp.get(String(chat));
+  const pick = pendingPick.get(String(chat));
+  if (pick && !text.startsWith('/')) {
+    pendingPick.delete(String(chat));
+    return void (await askConfirm(chat, pick, text));
+  }    const op = pendingOp.get(String(chat));
     if (op && !text.startsWith('/')) {
       pendingOp.delete(String(chat));
       const [pid, pamt] = text.split(/\s+/);
       return void (await (op === 'allot' ? doAllot(chat, pid, pamt) : doReset(chat, pid, pamt)));
     }
-    let cm;
+    if (/^\/find(\s|$)/.test(text)) return void (await findPlayers(chat, text.replace(/^\/find\s*/, '')));
+    if (/^\/ledger(\s|$)/.test(text)) return void (await showLedger(chat));    let cm;
     if ((cm = /^\/allot(?:@\w+)?\s+(\S+)\s+(\S+)/.exec(text))) return void (await doAllot(chat, cm[1], cm[2]));
     if (/^\/allot(\s|$)/.test(text)) return void (await out(chat, 'ऐसे लिखिए: /allot आईडी रकम', KEYBOARD));
     if ((cm = /^\/resetbalance(?:@\w+)?\s+(\S+)(?:\s+(\S+))?/.exec(text))) return void (await doReset(chat, cm[1], cm[2]));
@@ -396,7 +438,15 @@ function createAdmin({ store, hub, token, ctl, send, del, passHash, sendFile }) 
       await out(chat, ok ? `${rec.name} की सहमति मंज़ूर की गई.` : `${rec.name} की सहमति नामंज़ूर की गई, उन्हें सूचना भेज दी.`);
       return;
     }
-    if (MENU_CMDS[cb.data]) {
+    const fp = /^f_pick:(\w+)$/.exec(cb.data || '');
+    if (fp) {
+      pendingPick.set(String(chat), fp[1]);
+      const rec = await store.getUser(fp[1]);
+      return void (await out(chat, `How much to add to ${rec ? rec.name : 'this player'}? Send a whole number (1 to ${MAX_ALLOT}).`));
+    }
+    const fo = /^f_ok:(\w+):(\d+)$/.exec(cb.data || '');
+    if (fo) return void (await confirmAllot(chat, fo[1], Number(fo[2])));
+    if (cb.data === 'f_no') { pendingPick.delete(String(chat)); return void (await out(chat, 'Cancelled. Nothing was added.')); }    if (MENU_CMDS[cb.data]) {
       await handleUpdate({ message: { chat: { id: chat }, text: MENU_CMDS[cb.data], message_id: 0 } });
       return;
     }
