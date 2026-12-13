@@ -91,8 +91,8 @@ class GarageActivity : AppCompatActivity() {
             val tu = L.tr("परफ़ॉर्मेंस ट्यूनिंग", "Performance tuning") + ": " + (if (wantTune) L.tr("चुना हुआ", "selected") else L.tr("नहीं चुना", "not selected"))
             bSpeed.text = sp; bSpeed.contentDescription = sp; bTune.text = tu; bTune.contentDescription = tu
         }
-        bSpeed = Ui.button(this, root, "") { wantSpeed = !wantSpeed; Synth.play("click"); labels(); say(bSpeed.text.toString()) }
-        bTune = Ui.button(this, root, "") { wantTune = !wantTune; Synth.play("click"); labels(); say(bTune.text.toString()) }
+        bSpeed = Ui.button(this, root, "") { wantSpeed = !wantSpeed;  labels(); say(bSpeed.text.toString()) }
+        bTune = Ui.button(this, root, "") { wantTune = !wantTune;  labels(); say(bTune.text.toString()) }
         labels()
         Ui.button(this, root, L.tr("काम शुरू कराइए", "Start the work")) { startWork() }
         Ui.button(this, root, L.tr("बाहर निकलिए", "Leave the garage")) { finish() }
@@ -179,9 +179,9 @@ class GarageActivity : AppCompatActivity() {
         val amt = Ui.text(this, root, "", 28f, true)
         fun upd() { amt.text = L.tr("$litres लीटर = ₹${litres * BikeState.PRICE_L}", "$litres litres = ₹${litres * BikeState.PRICE_L}"); amt.contentDescription = amt.text }
         upd()
-        Ui.button(this, root, L.tr("एक लीटर बढ़ाइए", "Add one litre")) { if (litres < room) litres++ ; Synth.play("click"); upd(); say(amt.text.toString()) }
-        Ui.button(this, root, L.tr("एक लीटर घटाइए", "Remove one litre")) { if (litres > 1) litres--; Synth.play("click"); upd(); say(amt.text.toString()) }
-        Ui.button(this, root, L.tr("टंकी फ़ुल कराइए", "Fill the tank")) { litres = room; Synth.play("click"); upd(); say(amt.text.toString()) }
+        Ui.button(this, root, L.tr("एक लीटर बढ़ाइए", "Add one litre")) { if (litres < room) litres++ ;  upd(); say(amt.text.toString()) }
+        Ui.button(this, root, L.tr("एक लीटर घटाइए", "Remove one litre")) { if (litres > 1) litres--;  upd(); say(amt.text.toString()) }
+        Ui.button(this, root, L.tr("टंकी फ़ुल कराइए", "Fill the tank")) { litres = room;  upd(); say(amt.text.toString()) }
         Ui.button(this, root, L.tr("पेट्रोल डलवाइए", "Pour the petrol")) { pour() }
         Ui.button(this, root, L.tr("बाहर निकलिए", "Leave")) { finish() }
         later(500) { say(ask + " " + info.text) }
@@ -194,12 +194,12 @@ class GarageActivity : AppCompatActivity() {
         if (have < cost) { say(L.tr("पैसे कम हैं. ₹$cost चाहिए, आपके पास ₹$have हैं. कम लीटर चुनिए.", "Not enough money. It costs ₹$cost and you have ₹$have. Choose fewer litres.")); Synth.play("empty"); return }
         working = true
         say(L.tr("नोज़ल लगा दिया. पेट्रोल डल रहा है.", "Nozzle in. Pouring petrol."))
-        Synth.play("click")
+        
         val total = (litres * 900L).coerceAtMost(8000L)
         var t = 600L
         while (t < total) { later(t) { Synth.play("fuel", 0f, 0.9f) }; t += 900 }
         later(total + 800) {
-            Synth.play("click"); Sfx.play("cash_register", 1f)
+             Sfx.play("cash_register", 1f)
             BikeState.setFuel(this, BikeState.fuel(this) + litres)
             Wallet.apply(this, "fine", cost)
             val s = L.tr("$litres लीटर पेट्रोल डल गया. ₹$cost कट गए. अब ${BikeState.rangeKm(this)} किलोमीटर का पेट्रोल है.", "$litres litres poured. ₹$cost deducted. You now have fuel for ${BikeState.rangeKm(this)} km.")

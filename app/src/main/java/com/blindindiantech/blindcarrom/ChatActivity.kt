@@ -98,7 +98,7 @@ class ChatActivity : AppCompatActivity() {
         Net.bg({ Net.call("POST", "/api/chat/send", JSONObject().put("room", room).put("text", t), 15000) }, { r ->
             sending = false
             if (destroyed) return@bg
-            if (r.ok) { box.setText(""); waitUntil = System.currentTimeMillis() + (r.json?.optLong("gapMs", gap) ?: gap); Synth.play("click"); handler.removeCallbacks(poll); handler.post(poll) }
+            if (r.ok) { box.setText(""); waitUntil = System.currentTimeMillis() + (r.json?.optLong("gapMs", gap) ?: gap);  handler.removeCallbacks(poll); handler.post(poll) }
             else {
                 val msg = when (r.error) {
                     "cooldown" -> { val w = (r.json?.optLong("waitMs", 0) ?: 0); waitUntil = System.currentTimeMillis() + w; L.tr("स्पैम रोक: ${w / 1000 + 1} सेकंड और रुकिए.", "Anti-spam: wait ${w / 1000 + 1} more seconds.") }

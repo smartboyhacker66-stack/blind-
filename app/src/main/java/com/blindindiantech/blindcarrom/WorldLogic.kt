@@ -489,7 +489,7 @@ class WorldGame(val hard: Boolean, seed: Long = System.nanoTime(), planes: Int =
     fun zip(): List<WEvent> {
         if (over) return emptyList()
         zipped = true
-        return listOf(ev("Bag zipped and locked.", "बैग की चेन बंद और लॉक.", "click"))
+        return listOf(ev("Bag zipped and locked.", "बैग की चेन बंद और लॉक."))
     }
 
     fun ride(): List<WEvent> {
