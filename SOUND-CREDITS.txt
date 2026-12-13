@@ -5,3 +5,12 @@ Blind Hub: sound sources and licences
    Source page: (add the Mixkit page link here)
    Licence: Mixkit Sound Effects Free License (check the licence page when you publish).
 3) Own recordings: (add each file name, who recorded it and when)
+
+Kenney CC0 (Creative Commons Zero, https://creativecommons.org/publicdomain/zero/1.0/):
+- Impact Sounds 1.0 (kenney.nl/assets/impact-sounds)
+- Sci-Fi Sounds 1.0 (kenney.nl/assets/sci-fi-sounds)
+- RPG Audio (kenney.nl/assets/rpg-audio)
+- Casino Audio 1.1 (kenney.nl/assets/casino-audio)
+- Digital Audio (kenney.nl/assets/digital-audio)
+- Interface Sounds (ui_* files, from Calinou/kenney-interface-sounds mirror)
+Other sounds: original synthesized or the project owner set, see git history.
