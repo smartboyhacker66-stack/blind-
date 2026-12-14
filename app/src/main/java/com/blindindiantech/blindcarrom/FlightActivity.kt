@@ -254,7 +254,7 @@ class FlightActivity : AppCompatActivity() {
         val rel = angleDiff(beaconHeadings[beaconIndex], heading)
         if (ticks % 2L == 0L) {
             val pan = (rel / 90f).coerceIn(-1f, 1f)
-            Sfx.play("ding", pan, 0.5f)
+            Sfx.playLR("ding", 0.5f * (1f - pan), 0.5f * (1f + pan), 1f)
         }
         if (abs(rel) <= 15) beaconDist += speed * 0.0005f
         if (beaconDist >= beaconLeg) {
@@ -283,10 +283,10 @@ class FlightActivity : AppCompatActivity() {
                 dev < -150f -> 0.7f
                 else -> 1.0f
             }
-            Sfx.play("beep", 0f, 0.5f, rate)
+            Sfx.playRate("beep", 0.5f, rate)
         }
         if (abs(angleDiff(0, heading)) > 20 && ticks % 8L == 0L) {
-            Sfx.play("swish", 0f, 0.5f)
+            Sfx.play("swish", 0.5f)
         }
     }
 
@@ -305,7 +305,7 @@ class FlightActivity : AppCompatActivity() {
             stallWarned = true
             say(L.tr("स्टॉल चेतावनी! गति बढ़ाइए या नाक नीचे कीजिए.", "Stall warning! Add speed or lower the nose."))
         }
-        if (ticks % 2L == 0L) Sfx.play("beep", 0f, 0.8f, 1.8f)
+        if (ticks % 2L == 0L) Sfx.playRate("beep", 0.8f, 1.8f)
     }
 
     private fun updateEngine() {
