@@ -14,3 +14,5 @@ Kenney CC0 (Creative Commons Zero, https://creativecommons.org/publicdomain/zero
 - Digital Audio (kenney.nl/assets/digital-audio)
 - Interface Sounds (ui_* files, from Calinou/kenney-interface-sounds mirror)
 Other sounds: original synthesized or the project owner set, see git history.
+
+USC Sound Effect Archive / Sunset Editorial (SSE Library: TRAINS), uploaded to archive.org by jscott, license declared CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Source: https://archive.org/details/SSE_Library_TRAINS . Rights chain not independently verified by the project.
