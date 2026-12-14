@@ -42,6 +42,9 @@ class MainActivity : AppCompatActivity() {
 
         Sfx.init(this)
         Net.init(this)
+        findViewById<Button>(R.id.btnCheckUpdate).text = L.tr("अपडेट जाँचें", "Check for updates")
+        findViewById<Button>(R.id.btnCheckUpdate).setOnClickListener { UpdateCheck.manualCheck(this) }
+        UpdateCheck.startupCheck(this)
         splash = findViewById(R.id.panelSplash)
         menu = findViewById(R.id.panelMenu)
         local = findViewById(R.id.panelLocal)
