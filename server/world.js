@@ -53,7 +53,7 @@ function laneName(l, hi) {
 // बैग की चीज़ें (AEROPLANE सिर्फ़ बैग में, लॉबी में नहीं)
 const ITEMS = ['GRENADE', 'KNIFE', 'MEDKIT', 'MAGAZINE', 'GRANITE', 'AEROPLANE'];
 const LOBBY_ITEMS = ['GRENADE', 'KNIFE', 'MEDKIT', 'MAGAZINE', 'GRANITE'];
-const LOBBY_STOCK = { GRENADE: 30, KNIFE: 10, MEDKIT: 20, MAGAZINE: 40, GRANITE: 5 };
+const LOBBY_STOCK = { GRENADE: 999999, KNIFE: 999999, MEDKIT: 999999, MAGAZINE: 999999, GRANITE: 999999 };
 const ITEM_NAME = {
   GRENADE: ['grenade', 'ग्रेनेड'], KNIFE: ['knife', 'चाकू'], MEDKIT: ['medkit', 'मेडकिट'], MAGAZINE: ['magazine packet', 'मैगज़ीन पैकेट'],
   GRANITE: ['granite bomb of 38 packets', 'ग्रेनाइट बम, 38 पैकेट'], AEROPLANE: ['aeroplane', 'हवाई जहाज़'],
@@ -264,7 +264,7 @@ class WorldRoom {
     const t = p.taker;
     t.credit += t.speed * dt;
     while (t.credit >= 1000) {
-      const item = LOBBY_ITEMS.find((i) => t.got[i] < t.need[i] && this.stock[i] > 0);
+      const item = LOBBY_ITEMS.find((i) => t.got[i] < t.need[i] );
       if (!item) { t.credit = 0; break; }
       t.credit -= 1000;
       t.got[item] += 1;
@@ -276,7 +276,7 @@ class WorldRoom {
   endLobby() {
     this.lobby.active = false;
     this.lobby.leftMs = 0;
-    this.stock = { GRENADE: 0, KNIFE: 0, MEDKIT: 0, MAGAZINE: 0, GRANITE: 0 };   // बचा सामान हटा दिया जाता है
+    this.stock = { ...LOBBY_STOCK };   // बचा सामान हटा दिया जाता है
     for (const p of this.players.values()) {
       if (!p.taker) continue;
       const parts = LOBBY_ITEMS.filter((i) => p.taker.got[i] > 0).map((i) => `${p.taker.got[i]} ${ITEM_NAME[i][0]}`);
@@ -471,7 +471,7 @@ class WorldRoom {
     if (typeof cnt !== 'number' || !Number.isInteger(cnt) || cnt < 1 || cnt > LOBBY_TAKE_MAX) {
       return this.emit(p.id, `You can take 1 to ${LOBBY_TAKE_MAX} at a time.`, `एक बार में 1 से ${LOBBY_TAKE_MAX} तक ले सकते हैं.`, 'empty');
     }
-    if (this.stock[item] <= 0) return this.emit(p.id, 'Stock finished', 'स्टॉक ख़त्म', 'empty');
+    if (false) return this.emit(p.id, 'Stock finished', 'स्टॉक ख़त्म', 'empty');
     const n = Math.min(cnt, this.stock[item]);
     this.stock[item] -= n;
     p.bag[item] += n;

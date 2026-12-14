@@ -10,12 +10,31 @@ import androidx.appcompat.app.AppCompatActivity
 import kotlin.math.abs
 
 /**
- * फ़्लाइट सिम्युलेटर: पूरी तरह आवाज़ और ध्वनि से चलने वाला खेल.
+ * फ़्लाइट सिम्युलेटर: पूरी तरह आवाज़ से चलने वाला खेल.
  * नियंत्रण: थ्रॉटल, नाक (पिच) और मोड़ के बटन दबाए रखने पर लगातार बदलते हैं.
- * इंजन की आवाज़ थ्रॉटल के साथ बदलती है, बीकन की आवाज़ दिशा के हिसाब से बाएँ या दाएँ से आती है.
- * मिशन: 1. उड़ान भरना, 2. बीकन रन, 3. रनवे पर सुरक्षित लैंडिंग.
+ * मिशन: 1. उड़ान भरना, 2. बीकन रन, 3. रनवे पर लैंडिंग, और रूट उड़ान (रूट चुनकर).
+ * रूट पूरा करके सुरक्षित लैंडिंग पर एक Gem मिलता है, जो लॉगिन होने पर खाते में जुड़ता है.
  */
 class FlightActivity : AppCompatActivity() {
+
+    /** एक रूट: हर पैर की दिशा (डिग्री) और लंबाई (गेम इकाई). */
+    private class Route(val name: String, val legs: List<Pair<Int, Float>>)
+
+    private val routes = listOf(
+        Route("Mumbai से Delhi", listOf(350 to 4f, 350 to 4f)),
+        Route("Delhi से Karnataka", listOf(190 to 4f, 200 to 4f)),
+        Route("Karnataka से Bangalore", listOf(200 to 2f, 210 to 2f)),
+        Route("America से London", listOf(50 to 5f, 60 to 5f)),
+        Route("Russia से London", listOf(280 to 5f, 270 to 5f)),
+        Route("London से America", listOf(290 to 5f, 280 to 5f)),
+        Route("California से San Francisco", listOf(330 to 3f, 330 to 3f)),
+        Route("Pakistan से Afghanistan", listOf(300 to 4f, 310 to 4f)),
+        Route("Afghanistan से Israel", listOf(290 to 4f, 300 to 4f)),
+        Route("Israel से India", listOf(110 to 5f, 120 to 5f)),
+        Route("America से India", listOf(70 to 5f, 80 to 5f)),
+        Route("Russia से India", listOf(170 to 5f, 180 to 5f)),
+        Route("London से India", listOf(100 to 5f, 110 to 5f))
+    )
 
     private val handler = Handler(Looper.getMainLooper())
     private var running = false
@@ -33,13 +52,17 @@ class FlightActivity : AppCompatActivity() {
     private var airborne = false
 
     // मिशन
-    private var mission = 0       // 0 = फ़्री फ़्लाइट, 1, 2, 3
-    private val done = BooleanArray(4)
+    private var mission = 0       // 0 = फ़्री फ़्लाइट, 1, 2, 3 = लैंडिंग, 4 = रूट उड़ान
+    private val done = BooleanArray(5)
     private val beaconHeadings = intArrayOf(0, 90, 180)
     private val beaconLeg = 4f
     private var beaconIndex = 0
     private var beaconDist = 0f
     private var runwayDist = 0f
+    private var runwayHeading = 0
+    private var routeIdx = -1     // -1 मतलब कोई रूट नहीं
+    private var legIndex = 0
+    private var legDist = 0f
 
     private lateinit var status: TextView
 
@@ -62,7 +85,7 @@ class FlightActivity : AppCompatActivity() {
         setContentView(scroll)
 
         Ui.text(this, root, L.tr("फ़्लाइट सिम्युलेटर", "Flight Simulator"), 24f, true)
-        status = Ui.text(this, root, L.tr("तैयार. मिशन चुनिए या फ़्री फ़्लाइट शुरू कीजिए.", "Ready. Choose a mission or start free flight."), 18f)
+        status = Ui.text(this, root, L.tr("तैयार. मिशन या रूट चुनिए, या फ़्री फ़्लाइट शुरू कीजिए.", "Ready. Choose a mission or a route, or start free flight."), 18f)
 
         Ui.holdButton(this, root, L.tr("थ्रॉटल बढ़ाएँ", "Throttle up")) {
             throttle = (throttle + 5).coerceAtMost(100)
@@ -90,6 +113,10 @@ class FlightActivity : AppCompatActivity() {
         Ui.button(this, root, L.tr("मिशन 1: उड़ान भरना", "Mission 1: Takeoff")) { startMission(1) }
         Ui.button(this, root, L.tr("मिशन 2: बीकन रन", "Mission 2: Beacon run")) { startMission(2) }
         Ui.button(this, root, L.tr("मिशन 3: लैंडिंग", "Mission 3: Landing")) { startMission(3) }
+        Ui.text(this, root, L.tr("रूट चुनें", "Choose a route"), 20f, true)
+        for (i in routes.indices) {
+            Ui.button(this, root, routes[i].name) { startRoute(i) }
+        }
         Ui.button(this, root, L.tr("फ़्री फ़्लाइट", "Free flight")) { startMission(0) }
         Ui.button(this, root, L.tr("ट्यूटोरियल सुनें", "Hear the tutorial")) { say(tutorialText()) }
         Ui.button(this, root, L.tr("वापस", "Back")) { finish() }
@@ -121,8 +148,8 @@ class FlightActivity : AppCompatActivity() {
     }
 
     private fun tutorialText(): String = L.tr(
-        "फ़्लाइट सिम्युलेटर में आप एक छोटा विमान उड़ाते हैं. पहले थ्रॉटल बढ़ाइए, गति सत्तर नॉट से ऊपर होने पर नाक ऊपर कीजिए. ऊँचाई उपकरण पढ़ने से पता चलती है. मिशन एक में एक हज़ार फ़ीट तक चढ़िए. मिशन दो में हर बीकन की आवाज़ की तरफ़ मुड़िए, बाएँ से आए तो बाएँ मुड़िए. मिशन तीन में रनवे के सामने लैंड कीजिए, बीप का स्वर बताता है कि आप ऊँचे हैं या नीचे.",
-        "In the flight simulator you fly a small plane. First raise the throttle, and when speed is above seventy knots, raise the nose. Altitude is read with Read instruments. Mission one: climb to one thousand feet. Mission two: beacons ping; turn toward the sound, left ear means turn left. Mission three: land on the runway ahead. The beep tone tells you if you are too high or too low."
+        "फ़्लाइट सिम्युलेटर में आप एक छोटा विमान उड़ाते हैं. पहले थ्रॉटल बढ़ाइए, गति सत्तर नॉट से ऊपर होने पर नाक ऊपर कीजिए. ऊँचाई उपकरण पढ़ने से पता चलती है. मिशन एक में एक हज़ार फ़ीट तक चढ़िए. मिशन दो में हर बीकन की आवाज़ की तरफ़ मुड़िए, बाएँ से आए तो बाएँ मुड़िए. रूट में हर पैर की दिशा सुनिए और मुड़िए. आख़िर में रनवे पर लैंड कीजिए, बीप का स्वर बताता है कि आप ऊँचे हैं या नीचे. सुरक्षित लैंडिंग पर एक Gem मिलता है.",
+        "In the flight simulator you fly a small plane. First raise the throttle, and when speed is above seventy knots, raise the nose. Altitude is read with Read instruments. Mission one: climb to one thousand feet. Mission two: turn toward each beacon sound, left ear means turn left. In a route, listen for the heading of each leg and turn to it. Finally land on the runway. The beep tells you if you are too high or too low. A safe landing earns one Gem."
     )
 
     private fun readInstruments() {
@@ -140,8 +167,8 @@ class FlightActivity : AppCompatActivity() {
         )
     }
 
-    private fun startMission(m: Int) {
-        mission = m
+    /** स्थिति को शुरुआती हालत में लाता है. रूट का चुनाव (routeIdx) यहाँ नहीं बदलता. */
+    private fun resetState() {
         throttle = 0
         pitch = 0f
         speed = 0f
@@ -153,6 +180,15 @@ class FlightActivity : AppCompatActivity() {
         beaconIndex = 0
         beaconDist = 0f
         runwayDist = 0f
+        runwayHeading = 0
+        legIndex = 0
+        legDist = 0f
+    }
+
+    private fun startMission(m: Int) {
+        if (m != 4) routeIdx = -1
+        mission = m
+        resetState()
         when (m) {
             1 -> say(L.tr(
                 "मिशन एक: उड़ान भरना. थ्रॉटल बढ़ाइए, गति सत्तर नॉट से ऊपर लाइए, फिर नाक ऊपर करके एक हज़ार फ़ीट तक चढ़िए.",
@@ -179,11 +215,34 @@ class FlightActivity : AppCompatActivity() {
                     "Mission three: Landing. The runway is six nautical miles ahead. Listen to the beep. A high beep means too high, a low beep means too low. A middle tone is on the path."
                 ))
             }
+            4 -> startRoute(routeIdx)
             else -> say(L.tr(
                 "फ़्री फ़्लाइट शुरू. ज़मीन पर हैं. थ्रॉटल बढ़ाइए और उड़िए.",
                 "Free flight started. You are on the ground. Raise the throttle and take off."
             ))
         }
+    }
+
+    /** चुने हुए रूट की उड़ान शुरू करता है. */
+    private fun startRoute(idx: Int) {
+        if (idx !in routes.indices) return
+        routeIdx = idx
+        mission = 4
+        resetState()
+        airborne = true
+        altitude = 1500f
+        speed = 110f
+        throttle = 70
+        heading = routes[idx].legs[0].first
+        say(L.tr(
+            "${routes[idx].name} का रूट शुरू. पहला पैर ${heading} डिग्री पर है. बीकन की आवाज़ की दिशा में उड़िए.",
+            "Route ${routes[idx].name} started. The first leg is on heading $heading degrees. Follow the beacon sound."
+        ))
+    }
+
+    /** मौजूदा मिशन या रूट को फिर से शुरू करता है. */
+    private fun restartCurrent() {
+        if (routeIdx >= 0) startRoute(routeIdx) else startMission(mission)
     }
 
     private fun tick() {
@@ -218,9 +277,9 @@ class FlightActivity : AppCompatActivity() {
         val hard = lastVs < -6f || speed > 85f
         if (hard) {
             Sfx.play("crash")
-            if (mission in 1..3) {
+            if (mission in 1..4) {
                 say(L.tr("दुर्घटना! मिशन फिर से शुरू हो रहा है.", "Crash! Restarting the mission."))
-                startMission(mission)
+                restartCurrent()
             } else {
                 say(L.tr("दुर्घटना! विमान रीसेट हो गया.", "Crash! The aircraft has been reset."))
                 startMission(0)
@@ -228,12 +287,12 @@ class FlightActivity : AppCompatActivity() {
             return
         }
         if (mission == 3) {
-            if (abs(angleDiff(0, heading)) <= 20 && runwayDist <= 0.5f) {
+            if (abs(angleDiff(runwayHeading, heading)) <= 20 && runwayDist <= 0.5f) {
                 completeMission(3)
             } else {
                 Sfx.play("thud")
-                say(L.tr("रनवे से चूक गए. मिशन फिर से शुरू.", "Missed the runway. Restarting the mission."))
-                startMission(3)
+                say(L.tr("रनवे से चूक गए. फिर से शुरू.", "Missed the runway. Restarting."))
+                restartCurrent()
             }
         } else {
             Sfx.play("thud")
@@ -246,16 +305,20 @@ class FlightActivity : AppCompatActivity() {
             1 -> if (airborne && altitude >= 1000f) completeMission(1)
             2 -> beaconTick()
             3 -> landingTick()
+            4 -> routeTick()
         }
+    }
+
+    /** बीकन या रूट के पैर की दिशा से आती आवाज़: बाईं तरफ़ से आए तो बाएँ मुड़िए. */
+    private fun pingBeacon(rel: Int) {
+        val pan = (rel / 90f).coerceIn(-1f, 1f)
+        Sfx.playLR("ding", 0.5f * (1f - pan), 0.5f * (1f + pan), 1f)
     }
 
     private fun beaconTick() {
         if (!airborne) return
         val rel = angleDiff(beaconHeadings[beaconIndex], heading)
-        if (ticks % 2L == 0L) {
-            val pan = (rel / 90f).coerceIn(-1f, 1f)
-            Sfx.playLR("ding", 0.5f * (1f - pan), 0.5f * (1f + pan), 1f)
-        }
+        if (ticks % 2L == 0L) pingBeacon(rel)
         if (abs(rel) <= 15) beaconDist += speed * 0.0005f
         if (beaconDist >= beaconLeg) {
             beaconIndex++
@@ -265,8 +328,37 @@ class FlightActivity : AppCompatActivity() {
                 completeMission(2)
             } else {
                 say(L.tr(
-                    "बीकन ${beaconIndex} पार. अगला बीकन ${beaconHeadings[beaconIndex]} डिग्री पर है.",
+                    "बीकन $beaconIndex पार. अगला बीकन ${beaconHeadings[beaconIndex]} डिग्री पर है.",
                     "Beacon $beaconIndex passed. Next beacon is at heading ${beaconHeadings[beaconIndex]} degrees."
+                ))
+            }
+        }
+    }
+
+    /** रूट का हर पैर पूरा होने पर अगला पैर; आख़िरी पैर के बाद लैंडिंग शुरू. */
+    private fun routeTick() {
+        if (!airborne || routeIdx < 0) return
+        val legs = routes[routeIdx].legs
+        val leg = legs[legIndex]
+        val rel = angleDiff(leg.first, heading)
+        if (ticks % 2L == 0L) pingBeacon(rel)
+        if (abs(rel) <= 15) legDist += speed * 0.0005f
+        if (legDist >= leg.second) {
+            legIndex++
+            legDist = 0f
+            Sfx.play("ding")
+            if (legIndex >= legs.size) {
+                mission = 3
+                runwayHeading = legs.last().first
+                runwayDist = 2f
+                say(L.tr(
+                    "रनवे दिख रहा है. ${runwayHeading} डिग्री पर लैंड कीजिए. बीप का स्वर सुनिए.",
+                    "Runway in sight. Land on heading $runwayHeading. Listen to the beep."
+                ))
+            } else {
+                say(L.tr(
+                    "अगला पैर: ${legs[legIndex].first} डिग्री की तरफ़ मुड़िए.",
+                    "Next leg: turn to heading ${legs[legIndex].first}."
                 ))
             }
         }
@@ -285,19 +377,43 @@ class FlightActivity : AppCompatActivity() {
             }
             Sfx.playRate("beep", 0.5f, rate)
         }
-        if (abs(angleDiff(0, heading)) > 20 && ticks % 8L == 0L) {
+        if (abs(angleDiff(runwayHeading, heading)) > 20 && ticks % 8L == 0L) {
             Sfx.play("swish", 0.5f)
         }
     }
 
     private fun completeMission(m: Int) {
+        val wasRoute = m == 3 && routeIdx >= 0
         done[m] = true
         mission = 0
         Sfx.play("win")
-        say(L.tr(
-            "मिशन $m पूरा हुआ! फ़्री फ़्लाइट में जारी रख सकते हैं.",
-            "Mission $m complete! You can keep flying in free flight."
-        ))
+        if (wasRoute) {
+            routeIdx = -1
+            say(L.tr("रूट पूरा हुआ! Gem मिल रहा है.", "Route complete! Adding your Gem."))
+            rewardGem()
+        } else {
+            say(L.tr(
+                "मिशन $m पूरा हुआ! फ़्री फ़्लाइट में जारी रख सकते हैं.",
+                "Mission $m complete! You can keep flying in free flight."
+            ))
+        }
+    }
+
+    /** सुरक्षित रूट लैंडिंग पर सर्वर से एक Gem जोड़ता है. */
+    private fun rewardGem() {
+        Thread {
+            val r = Net.call("POST", "/api/flight/reward", null)
+            runOnUiThread {
+                if (r.code == 200) {
+                    say(L.tr("एक Gem मिला और आपके खाते में जुड़ गया.", "You earned one Gem and it was added to your account."))
+                } else {
+                    say(L.tr(
+                        "Gem तभी जुड़ेगा जब आप लॉगिन हों. एक मिनट बाद फिर कोशिश कीजिए.",
+                        "Gems are added only when you are logged in. Try again after one minute."
+                    ))
+                }
+            }
+        }.start()
     }
 
     private fun warnStall() {
