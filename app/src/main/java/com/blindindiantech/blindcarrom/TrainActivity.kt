@@ -1398,7 +1398,7 @@ class TrainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val name = seq[curIdx].name()
         val changed = platNow != platAnn[curIdx]
         Sfx.play("train_arrive", 0.9f)
-        handler.postDelayed({ Sfx.play("train_bell", 0.6f) }, 800)
+        // train game mein ghanti nahin bajti
         handler.postDelayed({ Sfx.play("train_door_open", 0.8f) }, 2400)
         handler.postDelayed({ Sfx.play("train_crowd", 0.5f) }, 3200)
         if (curIdx == seq.size - 1) { finish(true); return }
