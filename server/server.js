@@ -852,7 +852,14 @@ function createApp(store, hub, opts = {}) {
     if (path === '/api/race/input' && req.method === 'POST') return reply(race.input(user.id, body));
     if (path === '/api/race/leave' && req.method === 'POST') { race.leave(user.id); return send(res, 200, { ok: true }); }
 
-    if (path === '/api/shop/buy' && req.method === 'POST') {
+    if (path === '/api/flight/reward' && req.method === 'POST') {
+    const rec = await store.getUser(user.id);
+    if (Date.now() - ((rec && rec.flightRewardAt) || 0) < 60000) return send(res, 429, { error: 'wait' });
+    const gems = ((rec && rec.gems) || 0) + 1;
+    await store.updateUser(user.id, { gems, flightRewardAt: Date.now() });
+    return send(res, 200, { ok: true, gems });
+  }
+  if (path === '/api/shop/buy' && req.method === 'POST') {
       if ((await store.getSetting('shopOpen')) !== '1') return send(res, 403, { error: 'shop_closed' });
       const item = String(body.item || '');
       // गेम की चीज़ें (घर में मिलने वाली + ग्रेनाइट बम): हर बार ख़रीदी जा सकती हैं
