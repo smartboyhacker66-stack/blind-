@@ -143,6 +143,7 @@
             android:exported="false"
             android:screenOrientation="portrait" />
 
+        <activity android:name=".FlightActivity" android:exported="false" />
     </application>
 
 </manifest>

@@ -42,6 +42,11 @@ class MainActivity : AppCompatActivity() {
 
         Sfx.init(this)
         Net.init(this)
+        findViewById<Button>(R.id.btnFlight).text = L.tr("फ़्लाइट सिम्युलेटर", "Flight Simulator")
+        findViewById<Button>(R.id.btnFlight).setOnClickListener {
+            Fx.press(this, "start")
+            startActivity(Intent(this, FlightActivity::class.java))
+        }
         findViewById<Button>(R.id.btnCheckUpdate).text = L.tr("अपडेट जाँचें", "Check for updates")
         findViewById<Button>(R.id.btnCheckUpdate).setOnClickListener { UpdateCheck.manualCheck(this) }
         UpdateCheck.startupCheck(this)
