@@ -141,7 +141,8 @@ class TutorialActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         "गैराज, वर्कशॉप और दुकान" to "गैराज में गाड़ी में पेट्रोल एक-एक लीटर बढ़ा या घटा सकते हैं, या टंकी फ़ुल करा सकते हैं. बिगड़ी गाड़ी वर्कशॉप में मैकेनिक ठीक करता है. दुकान में गेम रुपयों से इंजन, गाड़ियाँ और ईंधन ख़रीदे जाते हैं. दुकान की ख़रीदारी के लिए ऑनलाइन मल्टीप्लेयर में लॉगिन कीजिए. हर ख़रीद की रसीद बोलकर सुनाई जाती है.",
         "सेटिंग और संपर्क" to "सेटिंग में आप आवाज़ और कंपन अलग-अलग चालू या बंद कर सकते हैं, और भाषा हिन्दी या अंग्रेज़ी चुन सकते हैं. " +
             "ऐप की भाषा आपके फ़ोन की भाषा से बेअसर रहती है. हर बटन की अपनी आवाज़ और अपना कंपन होता है. " +
-            "डेमो मैच देखने के लिए नीचे का बटन दबाइए. शिकायत या सुझाव के लिए सहायता में दिए ईमेल पर लिखिए. धन्यवाद!"
+            "डेमो मैच देखने के लिए नीचे का बटन दबाइए. शिकायत या सुझाव के लिए सहायता में दिए ईमेल पर लिखिए. धन्यवाद!",
+"फ़्लाइट सिम्युलेटर" to "फ़्लाइट सिम्युलेटर में आप एक छोटा विमान उड़ाते हैं. पहले थ्रॉटल बढ़ाइए, गति सत्तर नॉट से ऊपर होने पर नाक ऊपर कीजिए. ऊँचाई उपकरण पढ़ने से पता चलती है. मिशन एक में एक हज़ार फ़ीट तक चढ़िए. मिशन दो में बीकन की आवाज़ की तरफ़ मुड़िए. मिशन तीन में रनवे पर लैंड कीजिए, बीप का स्वर बताता है कि आप ऊँचे हैं या नीचे. स्टॉल चेतावनी आए तो गति बढ़ाइए."
     ) else listOf(
         "Welcome" to "Blind Hub is a home for games made for blind players and played entirely by sound. It has carrom, The World of Glory, the Mumbai local train game, go-karting, the road run, the race, free drive, Gali Daud, Ratna Mel, Craft and running a hotel. " +
             "In carrom you can play against the computer, with a friend on the same phone, or online. " +
@@ -180,6 +181,7 @@ class TutorialActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         "Garage, workshop and shop" to "In the garage you can add or remove one litre of petrol at a time, or fill the tank. A damaged vehicle is repaired by the mechanic at the workshop. In the shop you buy engines, vehicles and fuel with game rupees. To shop, sign in under Online multiplayer. Every purchase gives a receipt that is spoken aloud.",
         "Settings and contact" to "In Settings you can turn sound and vibration on or off separately, and choose English or Hindi. " +
             "The app language does not depend on your phone's language. Every button has its own sound and its own vibration. " +
-            "Press the button below to watch a demo match. For complaints or suggestions, email the address in Support. Thank you!"
+            "Press the button below to watch a demo match. For complaints or suggestions, email the address in Support. Thank you!",
+"Flight simulator" to "In the flight simulator you fly a small plane. Raise the throttle, and when speed is above seventy knots, raise the nose. Altitude is read with Read instruments. Mission one: climb to one thousand feet. Mission two: beacons ping; turn toward the sound. Mission three: land on the runway ahead. The beep tells you if you are too high or too low. A stall warning means add speed."
     )
 }
