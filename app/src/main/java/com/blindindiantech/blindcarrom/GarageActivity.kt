@@ -17,7 +17,7 @@ import org.json.JSONObject
 object BikeState {
     private const val P = "blindcarrom"
     const val TANK_L = 15.0
-    const val KM_PER_L = 500.0
+    const val KM_PER_L = 20.0
     const val PRICE_L = 105
     val PARTS = listOf("engine", "tyres", "brakes", "body", "chain")
     val BASE = mapOf("engine" to 800, "tyres" to 300, "brakes" to 250, "body" to 400, "chain" to 150)
