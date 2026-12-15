@@ -8,13 +8,13 @@ const PUNCTURE_MS = 15000;   // पंचर के बाद इतनी द�
 
 // vmax किमी/घंटा, acc और brake मीटर/सेकंड², skid मीटर/सेकंड, lpk लीटर प्रति किलोमीटर.
 const VEHICLES = {
-  bike_nimble:  { kind: 'bike', vmax: 115, acc: 5.5, brake: 16, skid: 34, lpk: 2.5, bump: true },
-  bike_sprint:  { kind: 'bike', vmax: 130, acc: 10,  brake: 14, skid: 24, lpk: 3 },
-  bike_cruiser: { kind: 'bike', vmax: 150, acc: 6.5, brake: 13, skid: 26, lpk: 3.5 },
+  bike_nimble:  { kind: 'bike', vmax: 115, acc: 5.5, brake: 16, skid: 34, lpk: 0.05, bump: true },
+  bike_sprint:  { kind: 'bike', vmax: 130, acc: 10,  brake: 14, skid: 24, lpk: 0.05 },
+  bike_cruiser: { kind: 'bike', vmax: 150, acc: 6.5, brake: 13, skid: 26, lpk: 0.05 },
   car_sedan:    { kind: 'car',  vmax: 140, acc: 7,   brake: 15, skid: 27, lpk: 5 },
   car_sport:    { kind: 'car',  vmax: 170, acc: 9,   brake: 14, skid: 20, lpk: 6 },
   car_heavy:    { kind: 'car',  vmax: 125, acc: 5.5, brake: 20, skid: 33, lpk: 7 },
-  vip_super_bike: { kind: 'bike', vmax: 200, acc: 11, brake: 18, skid: 30, lpk: 4, vip: true },
+  vip_super_bike: { kind: 'bike', vmax: 200, acc: 11, brake: 18, skid: 30, lpk: 0.05, vip: true },
 };
 const DEFAULT_VEHICLE = 'bike_nimble';
 const PARTS = ['tire_set', 'brake_pads', 'standard_suspension'];
