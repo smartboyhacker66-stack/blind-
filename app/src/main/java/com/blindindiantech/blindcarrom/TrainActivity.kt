@@ -307,6 +307,8 @@ class TrainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             "You are the motorman. Choose your route. Your balance is ${rupees(money)}." +
                 (if (money == 0) " Your money is finished, so you will get practice journeys with no fines." else "")
         ))
+        add(L.tr("नया रूट टाइप करें", "Type a new route"), "start") { typeRoute() }
+        addCustomRoutes()
         for (r in TrainData.routes) {
             add(L.tr(
                 "${r.title()}, ${r.stations.size} स्टेशन, अधिकतम ${r.maxKmh} किलोमीटर प्रति घंटा",
@@ -333,7 +335,65 @@ class TrainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun routeFromJson(txt: String): Route? = try {
+    private fun addCustomRoutes() {
+    val files = filesDir.listFiles { x -> x.name.startsWith("custom_") && x.name.endsWith(".json") } ?: return
+    for (x in files.sortedBy { it.name }) {
+        val rt = routeFromJson(x.readText()) ?: continue
+        add(L.tr("${rt.title()}, ${rt.stations.size} स्टेशन (आपका टाइप किया हुआ)", "${rt.title()}, ${rt.stations.size} stations (your typed route)")) { screenMode(rt) }
+    }
+}
+
+private fun typeRoute() {
+    val box = android.widget.EditText(this)
+    box.hint = L.tr("रूट यहाँ लिखिए", "Type the route here")
+    box.minLines = 6
+    android.app.AlertDialog.Builder(this)
+        .setTitle(L.tr("नया रूट", "New route"))
+        .setView(box)
+        .setPositiveButton(L.tr("सहेजें", "Save")) { _, _ ->
+            val j = parseRouteText(box.text.toString())
+            if (j == null) {
+                toast(L.tr("रूट समझ नहीं आया. पहली लाइन ROUTE: से शुरू करें, फिर हर लाइन में स्टेशन, दूरी (किमी) लिखें. दूरी घटनी नहीं चाहिए.", "Route not understood. Start with ROUTE:, then one station per line with its distance. Distance must not decrease."))
+            } else {
+                java.io.File(filesDir, "custom_${System.currentTimeMillis()}.json").writeText(j.toString())
+                toast(L.tr("रूट सहेज लिया गया.", "Route saved."))
+                screenRoutes()
+            }
+        }
+        .setNegativeButton(L.tr("रद्द", "Cancel"), null)
+        .show()
+}
+
+/** टाइप किया हुआ रूट JSON में बदलता है. फ़ॉर्मेट: ROUTE:, FROM:, TO:, TRAINS: और हर स्टेशन "नाम, दूरी". */
+private fun parseRouteText(txt: String): org.json.JSONObject? {
+    var name = ""; var from = ""; var to = ""; var trains = ""
+    val stations = org.json.JSONArray()
+    var ok = true
+    for (ln in txt.lines().map { it.trim() }.filter { it.isNotEmpty() }) {
+        val up = ln.uppercase()
+        when {
+            up.startsWith("ROUTE:") -> name = ln.substringAfter(":").trim()
+            up.startsWith("FROM:") -> from = ln.substringAfter(":").trim()
+            up.startsWith("TO:") -> to = ln.substringAfter(":").trim()
+            up.startsWith("TRAINS:") -> trains = ln.substringAfter(":").trim()
+            up.startsWith("STATIONS:") -> Unit
+            ln.contains(",") -> {
+                val km = ln.substringAfterLast(",").trim().toDoubleOrNull()
+                val sn = ln.substringBeforeLast(",").trim()
+                if (km == null || sn.isEmpty()) ok = false
+                else stations.put(org.json.JSONObject().put("name", sn).put("km", km))
+            }
+            else -> ok = false
+        }
+    }
+    if (!ok || stations.length() < 2) return null
+    for (i in 1 until stations.length()) {
+        if (stations.getJSONObject(i).getDouble("km") < stations.getJSONObject(i - 1).getDouble("km")) return null
+    }
+    if (name.isEmpty()) name = "$from से $to"
+    return org.json.JSONObject().put("name", name).put("from", from).put("to", to).put("trains", trains).put("stations", stations)
+}
+private fun routeFromJson(txt: String): Route? = try {
         val j = org.json.JSONObject(txt)
         val arr = j.getJSONArray("stations")
         val st = ArrayList<Station>(); val kms = ArrayList<Float>()
