@@ -670,7 +670,7 @@ function createApp(store, hub, opts = {}) {
       if (to.minor) return send(res, 403, { error: 'recipient_blocked' });
       const bal = await store.getBalance(user.id);
       if (bal === null || bal < amount) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: amount });
-      const tax = amount > 100 ? 50 : 0;               // 100 से ऊपर के हर लेन-देन पर 50 Gems कर
+      const isGolden = !!(rec && rec.goldenUntil > Date.now()); const tax = (amount > 100 && !isGolden) ? 50 : 0;               // 100 से ऊपर के हर लेन-देन पर 50 Gems कर
       if (tax && ((rec.gems) || 0) < tax) return send(res, 402, { error: 'need_gems', needGems: tax });   // Gems कम हों तो लेन-देन रद्द
       const nb = await store.adjustBalance(user.id, -amount);
       try { await store.adjustBalance(to.id, amount); } catch (e) { await store.adjustBalance(user.id, amount); return send(res, 500, { error: 'failed' }); }

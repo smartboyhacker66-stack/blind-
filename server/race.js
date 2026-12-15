@@ -251,7 +251,7 @@ class Race {
           continue;
         }
         while (p.curve < curves.length && p.pos >= curves[p.curve]) {
-          if (p.v > spec.skid) { p.v *= 0.5; this._ev(room, 'skid', p.id); }
+          if (!spec.vip && p.v > spec.skid) { p.v *= 0.5; this._ev(room, 'skid', p.id); }
           p.curve += 1;
         }
         if (spec.bump) {
