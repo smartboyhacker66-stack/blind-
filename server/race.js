@@ -97,7 +97,7 @@ class Race {
     const me = room.players.find((p) => p.id === userId);
     if (!tid || me.left || me.finished || me.crashed) return { error: 'no_target' };
     room.accidents = room.accidents || [];
-    room.accidents.push({ a: userId, b: tid, at: now + 4000 });
+    const tgt = room.players.find((p) => p.id === tid); const tgtVip = !!(tgt && VEHICLES[tgt.vehicle] && VEHICLES[tgt.vehicle].vip); room.accidents.push(tgtVip ? { a: userId, b: userId, at: now + 4000 } : { a: userId, b: tid, at: now + 4000 });
     this._ev(room, 'patch_used', userId, { to: tid });
     return { ok: true, afterMs: 4000 };
   }
