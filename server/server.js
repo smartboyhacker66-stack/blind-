@@ -408,6 +408,44 @@ function createApp(store, hub, opts = {}) {
       return send(res, 200, { ok: true, balance: nb, heavyFuelLitres: fuel.heavy, invoice: pr.invoice });
     }
 
+        if (path === '/api/battery/buy' && req.method === 'POST') {
+      const BATTERY_PRICE = 100;
+      const rec = await store.getUser(user.id);
+      const bal = await store.getBalance(user.id);
+      if (bal === null || bal < BATTERY_PRICE) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: BATTERY_PRICE });
+      const nb = await store.adjustBalance(user.id, -BATTERY_PRICE);
+      const battery = ((rec && rec.battery) || 0) + 1;
+      const pr = await recordPurchase(rec, 'battery_1', BATTERY_PRICE);
+      await store.updateUser(user.id, { battery, history: pr.hist });
+      return send(res, 200, { ok: true, balance: nb, battery, invoice: pr.invoice });
+    }
+    if (path === '/api/battery/charge' && req.method === 'POST') {
+      const BATTERY_PRICE = 100;
+      const rec = await store.getUser(user.id);
+      const owned = (rec && rec.battery) || 0;
+      let cost = 0; let nb = null; let pr = null; let battery = owned;
+      if (owned < 1) {
+        // अपनी बैटरी नहीं है: मैकेनिक नई बैटरी लगाता है और बिल देना होता है
+        const bal = await store.getBalance(user.id);
+        if (bal === null || bal < BATTERY_PRICE) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: BATTERY_PRICE });
+        cost = BATTERY_PRICE;
+        nb = await store.adjustBalance(user.id, -cost);
+        pr = await recordPurchase(rec, 'battery_mechanic_install', cost);
+      }
+      await store.updateUser(user.id, { batteryFull: true, battery, ...(pr ? { history: pr.hist } : {}) });
+      return send(res, 200, { ok: true, charged: true, cost, balance: nb, batteryFull: true, invoice: pr ? pr.invoice : null });
+    }
+    if (path === '/api/battery/engine' && req.method === 'POST') {
+      const ENGINE_PRICE = 3000;
+      const rec = await store.getUser(user.id);
+      if (rec && rec.batteryEngine) return send(res, 400, { error: 'already_upgraded' });
+      const bal = await store.getBalance(user.id);
+      if (bal === null || bal < ENGINE_PRICE) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: ENGINE_PRICE });
+      const nb = await store.adjustBalance(user.id, -ENGINE_PRICE);
+      const pr = await recordPurchase(rec, 'battery_engine_upgrade', ENGINE_PRICE);
+      await store.updateUser(user.id, { batteryEngine: true, history: pr.hist });
+      return send(res, 200, { ok: true, balance: nb, batteryEngine: true, rangeKm: 3000, invoice: pr.invoice });
+    }
     if (path === '/api/fuel/buy' && req.method === 'POST') {
       const kind = body.kind === 'heavy' ? 'heavy' : 'standard';
       const litres = Math.floor(Number(body.litres) || 0);
