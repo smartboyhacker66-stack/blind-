@@ -141,6 +141,7 @@ class WorkshopActivity : AppCompatActivity() {
         speak(info.text.toString())
         if (bad) btn(L.tr("मैकेनिक, गाड़ी ले जाओ, ठीक करके लाओ", "Mechanic, take the vehicle, repair it and bring it back")) { repairAuto(vid) }
         btn(L.tr("पेट्रोल भरवाइए", "Fill petrol")) { petrolScreen(vid) }
+    btn(L.tr("बैटरी और चार्जिंग", "Battery and charging")) { batteryScreen(vid) }
         btn(L.tr("दूसरी गाड़ी चुनिए", "Choose another vehicle"), "back") { render() }
     }
 
@@ -211,7 +212,43 @@ class WorkshopActivity : AppCompatActivity() {
     }
 
     // ---------- पेट्रोल ----------
-    private fun petrolScreen(vid: String) {
+    private fun batteryScreen(vid: String) {
+    root.removeAllViews()
+    text(L.tr("बैटरी और चार्जिंग", "Battery and charging"), 24f, true)
+    text(L.tr("अपनी बैटरी हो तो मुफ़्त चार्ज होगी. न हो तो मैकेनिक ₹100 की नई बैटरी लगाएगा और बिल देगा.", "If you own a battery it is charged free. If not, the mechanic fits a new ₹100 battery and bills you."))
+    btn(L.tr("बैटरी चार्ज कीजिए", "Charge the battery")) { chargeBattery(vid) }
+    btn(L.tr("₹100 की बैटरी खरीदिए (स्टॉक में रखने के लिए)", "Buy a ₹100 battery to keep in stock")) { buyBattery(vid) }
+    btn(L.tr("₹3000 में बैटरी इंजन अपग्रेड (3000 km तक चलेगी)", "Battery engine upgrade for ₹3000 (runs 3000 km)")) { upgradeEngine(vid) }
+    btn(L.tr("पीछे", "Back"), "back") { vehicleScreen(vid) }
+}
+
+private fun chargeBattery(vid: String) {
+    Net.bg({ Net.call("POST", "/api/battery/charge", JSONObject()) }, { r ->
+        if (!destroyed) {
+            if (r.ok) {
+                val cost = r.json?.optInt("cost", 0) ?: 0
+                at(0, L.tr("मैकेनिक: आइए, बैटरी चार्ज कर देता हूँ.", "Mechanic: Come on, I will charge the battery."), null)
+                at(2500, L.tr("मैकेनिक: इंजन क्यों फाड़ रहा है? ज़रा ध्यान से चला!", "Mechanic: Why are you tearing up the engine? Drive carefully!"), { Sfx.play("thud", 0.9f) })
+                at(5000, if (cost > 0) L.tr("नई बैटरी लगी. बिल ₹$cost. भुगतान हो गया.", "New battery fitted. Bill ₹$cost. Paid.") else L.tr("बैटरी चार्ज हो गई. कोई खर्च नहीं.", "Battery charged. No charge."), null)
+            } else {
+                speak(L.tr("चार्ज नहीं हुआ. पैसे कम हैं.", "Charging failed. Not enough money."))
+            }
+        }
+    })
+}
+
+private fun buyBattery(vid: String) {
+    Net.bg({ Net.call("POST", "/api/battery/buy", JSONObject()) }, { r ->
+        if (!destroyed) receipt(if (r.ok) L.tr("बैटरी खरीद ली गई और स्टॉक में जुड़ गई.", "Battery bought and added to your stock.") else L.tr("बैटरी नहीं खरीदी जा सकी. पैसे कम हैं.", "Battery could not be bought. Not enough money."))
+    })
+}
+
+private fun upgradeEngine(vid: String) {
+    Net.bg({ Net.call("POST", "/api/battery/engine", JSONObject()) }, { r ->
+        if (!destroyed) receipt(if (r.ok) L.tr("बैटरी इंजन लग गया. अब 3000 km तक चलेगी.", "Battery engine fitted. It now runs 3000 km.") else L.tr("अपग्रेड नहीं हो सका. पैसे कम हैं या पहले से लगा है.", "Upgrade failed. Not enough money, or it is already fitted."))
+    })
+}
+private fun petrolScreen(vid: String) {
         root.removeAllViews()
         val heavy = vid == "vip_super_bike"
         val price = if (heavy) FUEL_PRICE_HEAVY else FUEL_PRICE_STD
