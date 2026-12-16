@@ -165,7 +165,7 @@ class WorkshopActivity : AppCompatActivity() {
         val st = text("")
         st.accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE
         fun at(ms: Long, msg: String, snd: (() -> Unit)?) { handler.postDelayed({ if (!destroyed) { st.text = msg; speak(msg); snd?.invoke() } }, ms) }
-        at(0, L.tr("मैकेनिक: सर साहब, गाड़ी मैं ले जाता हूँ, बढ़िया ठीक करके लाता हूँ.", "Mechanic: Sir, I will take the vehicle and bring it back repaired."), { Sfx.play("engine_rev_success", 0.9f) })
+        later(0, L.tr("मैकेनिक: सर साहब, गाड़ी मैं ले जाता हूँ, बढ़िया ठीक करके लाता हूँ.", "Mechanic: Sir, I will take the vehicle and bring it back repaired."), { Sfx.play("engine_rev_success", 0.9f) })
         at(3500, L.tr("वर्कशॉप के अंदर गाड़ी की जाँच हो रही है.", "Inspecting the vehicle inside the workshop."), { Sfx.play("wrench_turning", 0.9f) })
         at(5600, L.tr("हथौड़ा चल रहा है.", "Hammering."), { Sfx.play("hammer_strike", 0.9f) })
         at(7200, L.tr("पुर्ज़े लग रहे हैं.", "Fitting the parts."), { Sfx.play("pneumatic_drill", 0.9f) })
@@ -222,14 +222,16 @@ class WorkshopActivity : AppCompatActivity() {
     btn(L.tr("पीछे", "Back"), "back") { vehicleScreen(vid) }
 }
 
+private fun later(ms: Long, msg: String, snd: (() -> Unit)?) { handler.postDelayed({ if (!destroyed) { st.text = msg; speak(msg); snd?.invoke() } }, ms) }
+
 private fun chargeBattery(vid: String) {
     Net.bg({ Net.call("POST", "/api/battery/charge", JSONObject()) }, { r ->
         if (!destroyed) {
             if (r.ok) {
                 val cost = r.json?.optInt("cost", 0) ?: 0
-                at(0, L.tr("मैकेनिक: आइए, बैटरी चार्ज कर देता हूँ.", "Mechanic: Come on, I will charge the battery."), null)
-                at(2500, L.tr("मैकेनिक: इंजन क्यों फाड़ रहा है? ज़रा ध्यान से चला!", "Mechanic: Why are you tearing up the engine? Drive carefully!"), { Sfx.play("thud", 0.9f) })
-                at(5000, if (cost > 0) L.tr("नई बैटरी लगी. बिल ₹$cost. भुगतान हो गया.", "New battery fitted. Bill ₹$cost. Paid.") else L.tr("बैटरी चार्ज हो गई. कोई खर्च नहीं.", "Battery charged. No charge."), null)
+                later(0, L.tr("मैकेनिक: आइए, बैटरी चार्ज कर देता हूँ.", "Mechanic: Come on, I will charge the battery."), null)
+                later(2500, L.tr("मैकेनिक: इंजन क्यों फाड़ रहा है? ज़रा ध्यान से चला!", "Mechanic: Why are you tearing up the engine? Drive carefully!"), { Sfx.play("thud", 0.9f) })
+                later(5000, if (cost > 0) L.tr("नई बैटरी लगी. बिल ₹$cost. भुगतान हो गया.", "New battery fitted. Bill ₹$cost. Paid.") else L.tr("बैटरी चार्ज हो गई. कोई खर्च नहीं.", "Battery charged. No charge."), null)
             } else {
                 speak(L.tr("चार्ज नहीं हुआ. पैसे कम हैं.", "Charging failed. Not enough money."))
             }
