@@ -203,6 +203,7 @@ class WorldGame(val hard: Boolean, seed: Long = System.nanoTime(), planes: Int =
         if (pos < goal && pos >= nextWave) {
             enemies.add(WEnemy(WorldGame.nonRestSpawn(pos + 60 + rnd.nextInt(150)), rnd.nextInt(-1, 2)))
             if (hard) enemies.add(WEnemy(WorldGame.nonRestSpawn(pos + 60 + rnd.nextInt(150)), rnd.nextInt(-1, 2)))
+            enemies.add(WEnemy(WorldGame.nonRestSpawn(maxOf(0, pos - 60 - rnd.nextInt(150))), rnd.nextInt(-1, 2)))
             waveNo++
             if (hard && waveNo % 10 == 1) out.add(ev("Enemies are coming, keep moving!", "दुश्मन आ रहे हैं, चलते रहिए!", "horn"))
             nextWave = pos + if (hard) HARD_WAVE_STEP else 500

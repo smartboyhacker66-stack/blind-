@@ -189,7 +189,7 @@ class RaceActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val list = allowedVehicles()
             val next = list[(list.indexOf(veh()) + 1) % list.size]
             prefs.edit().putString("race_vehicle", next.id).apply()
-            Sfx.play("veh_${next.id}", 0.6f)
+            Sfx.play(if (next.id == "vip_super_bike") "train_motor" else "veh_${next.id}", 0.6f)
             screenMenu()
         }
         button(L.tr("खिलाड़ी: ${maxP()}. बदलने के लिए दबाएँ", "Players: ${maxP()}. Press to change"), "fx") {
@@ -390,7 +390,7 @@ class RaceActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (vehId == engineVeh && engine != 0) return
         Sfx.stop(engine)
         engineVeh = vehId
-        engine = Sfx.playLoopRate("veh_$vehId", 0f, 0.6f)
+        engine = Sfx.playLoopRate(if (vehId == "vip_super_bike") "train_motor" else "veh_$vehId", 0f, 0.6f)
     }
 
     private fun stopEngine() {

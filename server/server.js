@@ -247,7 +247,7 @@ function createApp(store, hub, opts = {}) {
       return res.end(html);
     }
 
-    if (path === '/api/ping') return send(res, 200, { ok: true, t: Date.now(), store: store.kind, version: '2.4.0', latestCode: Number(process.env.LATEST_CODE) || 240, minOnlineCode: Number(process.env.MIN_ONLINE_CODE) || 240, apkUrl: process.env.APK_URL || 'https://github.com/smartboyhacker66-stack/blind-/releases/latest' });
+    if (path === '/api/ping') return send(res, 200, { ok: true, t: Date.now(), store: store.kind, version: '2.4.1', latestCode: Number(process.env.LATEST_CODE) || 241, minOnlineCode: Number(process.env.MIN_ONLINE_CODE) || 240, apkUrl: process.env.APK_URL || 'https://github.com/smartboyhacker66-stack/blind-/releases/latest' });
 
     if (admin && req.method === 'POST' && path === `/tg/${admin.secret}`) {
       if (req.headers['x-telegram-bot-api-secret-token'] !== admin.secret) return send(res, 403, { error: 'forbidden' });
