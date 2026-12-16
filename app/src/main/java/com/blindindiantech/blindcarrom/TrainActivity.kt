@@ -343,6 +343,8 @@ class TrainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 }
 
+private fun toast(s: String) = android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show()
+
 private fun typeRoute() {
     val box = android.widget.EditText(this)
     box.hint = L.tr("रूट यहाँ लिखिए", "Type the route here")
