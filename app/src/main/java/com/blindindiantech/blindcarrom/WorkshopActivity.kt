@@ -164,7 +164,7 @@ class WorkshopActivity : AppCompatActivity() {
         text(L.tr("मैकेनिक काम कर रहा है", "The mechanic is working"), 24f, true)
         val st = text("")
         st.accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE
-        fun at(ms: Long, msg: String, snd: (() -> Unit)?) { handler.postDelayed({ if (!destroyed) { st.text = msg; speak(msg); snd?.invoke() } }, ms) }
+        fun at(ms: Long, msg: String, snd: (() -> Unit)?) { handler.postDelayed({ if (!destroyed) { speak(msg); snd?.invoke() } }, ms) }
         later(0, L.tr("मैकेनिक: सर साहब, गाड़ी मैं ले जाता हूँ, बढ़िया ठीक करके लाता हूँ.", "Mechanic: Sir, I will take the vehicle and bring it back repaired."), { Sfx.play("engine_rev_success", 0.9f) })
         at(3500, L.tr("वर्कशॉप के अंदर गाड़ी की जाँच हो रही है.", "Inspecting the vehicle inside the workshop."), { Sfx.play("wrench_turning", 0.9f) })
         at(5600, L.tr("हथौड़ा चल रहा है.", "Hammering."), { Sfx.play("hammer_strike", 0.9f) })
@@ -222,7 +222,7 @@ class WorkshopActivity : AppCompatActivity() {
     btn(L.tr("पीछे", "Back"), "back") { vehicleScreen(vid) }
 }
 
-private fun later(ms: Long, msg: String, snd: (() -> Unit)?) { handler.postDelayed({ if (!destroyed) { st.text = msg; speak(msg); snd?.invoke() } }, ms) }
+private fun later(ms: Long, msg: String, snd: (() -> Unit)?) { handler.postDelayed({ if (!destroyed) { speak(msg); snd?.invoke() } }, ms) }
 
 private fun chargeBattery(vid: String) {
     Net.bg({ Net.call("POST", "/api/battery/charge", JSONObject()) }, { r ->
