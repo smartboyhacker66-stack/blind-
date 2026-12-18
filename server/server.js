@@ -897,6 +897,24 @@ function createApp(store, hub, opts = {}) {
     await store.updateUser(user.id, { gems, flightRewardAt: Date.now() });
     return send(res, 200, { ok: true, gems });
   }
+  if (path === '/api/shop/buy-qty' && req.method === 'POST') {
+      if ((await store.getSetting('shopOpen')) !== '1') return send(res, 403, { error: 'shop_closed' });
+      const item = String(body.item || '');
+      const qty = Math.floor(Number(body.qty));
+      if (!(qty >= 1)) return send(res, 400, { error: 'bad_qty' });
+      const unit = (await getPrices())[item];
+      if (!unit) return send(res, 400, { error: 'bad_item' });
+      const total = unit * qty;
+      const rec = await store.getUser(user.id);
+      const bal = await store.getBalance(user.id);
+      if (bal === null || bal < total) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: total });
+      const nb = await store.adjustBalance(user.id, -total);
+      const pr = await recordPurchase(rec, item + ' x' + qty, total);
+      const bag = { ...((rec && rec.bag) || {}) };
+      bag[item] = (bag[item] || 0) + qty;
+      await store.updateUser(user.id, { bag, history: pr.hist });
+      return send(res, 200, { ok: true, balance: nb, item, qty, total, invoice: pr.invoice });
+    }
   if (path === '/api/shop/buy' && req.method === 'POST') {
       if ((await store.getSetting('shopOpen')) !== '1') return send(res, 403, { error: 'shop_closed' });
       const item = String(body.item || '');
