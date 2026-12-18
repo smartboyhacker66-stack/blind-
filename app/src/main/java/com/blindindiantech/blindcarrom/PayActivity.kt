@@ -51,6 +51,15 @@ class PayActivity : AppCompatActivity() {
         return tv
     }
 
+    /** डायलॉग के अंदर इस्तेमाल होने वाला EditText. इसे root में नहीं जोड़ा जाता. */
+    private fun dialogEdit(hint: String, type: Int, max: Int): EditText {
+        val e = EditText(this)
+        e.hint = hint
+        e.inputType = type
+        e.filters = arrayOf(android.text.InputFilter.LengthFilter(max))
+        return e
+    }
+
     private fun edit(hint: String, type: Int, max: Int): EditText {
         val e = EditText(this)
         e.hint = hint
@@ -137,8 +146,8 @@ class PayActivity : AppCompatActivity() {
         val box = android.widget.LinearLayout(this)
         box.orientation = android.widget.LinearLayout.VERTICAL
         box.setPadding(pad, pad, pad, pad)
-        val code = edit(L.tr("Telegram पर आया 6 अंकों का कोड", "6-digit code from Telegram"), android.text.InputType.TYPE_CLASS_NUMBER, 6)
-        val pin = edit(L.tr("नया 8 अंकों का PIN", "New 8-digit PIN"), android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD, 8)
+        val code = dialogEdit(L.tr("Telegram पर आया 6 अंकों का कोड", "6-digit code from Telegram"), android.text.InputType.TYPE_CLASS_NUMBER, 6)
+        val pin = dialogEdit(L.tr("नया 8 अंकों का PIN", "New 8-digit PIN"), android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD, 8)
         box.addView(code)
         box.addView(pin)
         android.app.AlertDialog.Builder(this)
