@@ -358,6 +358,10 @@ class ShopActivity : AppCompatActivity() {
         box.addView(spin)
         box.addView(qty)
         box.addView(total)
+        val note = android.widget.TextView(this)
+        note.textSize = 15f
+        note.text = L.tr("हर 5 सामान पर 1 दुर्घटना पैच अपने-आप खरीदा जाएगा (जेम से कटेगा).", "1 accident patch is bought automatically for every 5 items (paid in Gems).")
+        box.addView(note)
         fun recalc() {
             val q = qty.text.toString().toLongOrNull() ?: 0L
             val unit = names.getOrNull(spin.selectedItemPosition)?.let { prices[it] } ?: 0
