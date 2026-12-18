@@ -73,13 +73,13 @@ jobs:
     needs: [android, windows]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: out
       - uses: actions/checkout@v4
         with:
           sparse-checkout: WHATSNEW.txt
           clean: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
           sparse-checkout-cone-mode: false
       - name: Publish release
         uses: softprops/action-gh-release@v2
