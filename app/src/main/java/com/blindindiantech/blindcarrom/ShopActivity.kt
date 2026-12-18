@@ -210,6 +210,7 @@ class ShopActivity : AppCompatActivity() {
             text(L.tr("दर: 1 सिक्का = $rate गेम रुपये.", "Rate: 1 coin = $rate game rupees."))
             btn(L.tr("सिक्के गेम रुपये में बदलें", "Convert coins to game rupees"), "start") { convert() }
         }
+        btn(L.tr("थोक खरीद (मात्रा लिखें)", "Bulk buy (type quantity)"), "start") { bulkBuyDialog() }
         btn(L.tr("वापस", "Back"), "back") { finish() }
     }
 
@@ -332,6 +333,76 @@ class ShopActivity : AppCompatActivity() {
         })
     }
 
+    private fun bulkLabel(k: String): String = when (k) {
+        "puncture_patch" -> L.tr("पंचर पैच", "Puncture patch")
+        "patch_gems" -> L.tr("दुर्घटना पैच", "Accident patch")
+        "gem_pack" -> L.tr("जेम पैक", "Gem pack")
+        else -> k
+    }
+
+    /** थोक खरीद: सामान चुनें, मात्रा लिखें, कुल देखें, फिर खरीदें. */
+    private fun bulkBuyDialog() {
+        if (Net.token == null) { speak(L.tr("पहले लॉगिन कीजिए.", "Please sign in first.")); return }
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val box = android.widget.LinearLayout(this)
+        box.orientation = android.widget.LinearLayout.VERTICAL
+        box.setPadding(pad, pad, pad, pad)
+        val names = prices.keys.filter { k -> listOf("veh_", "engine_", "golden_", "bike_", "car_").none { k.startsWith(it) } }
+        val spin = android.widget.Spinner(this)
+        spin.adapter = android.widget.ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item, names.map { bulkLabel(it) + " (" + prices[it] + ")" })
+        val qty = android.widget.EditText(this)
+        qty.hint = L.tr("मात्रा लिखें", "Type quantity")
+        qty.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        val total = android.widget.TextView(this)
+        total.textSize = 18f
+        box.addView(spin)
+        box.addView(qty)
+        box.addView(total)
+        fun recalc() {
+            val q = qty.text.toString().toLongOrNull() ?: 0L
+            val unit = names.getOrNull(spin.selectedItemPosition)?.let { prices[it] } ?: 0
+            total.text = L.tr("कुल: ", "Total: ") + (q * unit) + " " + L.tr("गेम रुपये", "game rupees")
+        }
+        spin.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) { recalc() }
+            override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+        }
+        qty.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { recalc() }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        recalc()
+        val dlg = AlertDialog.Builder(this)
+            .setTitle(L.tr("थोक खरीद", "Bulk buy"))
+            .setView(box)
+            .setPositiveButton(L.tr("खरीदो", "Buy"), null)
+            .setNegativeButton(L.tr("बंद करें", "Close"), null)
+            .create()
+        dlg.show()
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (busy) return@setOnClickListener
+            val item = names.getOrNull(spin.selectedItemPosition) ?: return@setOnClickListener
+            val q = qty.text.toString().toLongOrNull() ?: 0L
+            if (q < 1) { speak(L.tr("पहले मात्रा लिखिए.", "Please type a quantity first.")); return@setOnClickListener }
+            busy = true
+            Sfx.play("bus_packet_tear", 0.8f)
+            speak(L.tr("पैकेट फाड़ा जा रहा है. भुगतान हो रहा है.", "Tearing the packet. Processing payment."))
+            Net.bg({ Net.call("POST", "/api/shop/buy-qty", JSONObject().put("item", item).put("qty", q)) }, { r ->
+                busy = false
+                if (r.ok) {
+                    window.decorView.postDelayed({ Sfx.play("bus_box_drop", 0.8f) }, 500)
+                    window.decorView.postDelayed({ Sfx.play("bus_paper_tear", 0.7f) }, 1000)
+                    speak(L.tr(bulkLabel(item) + " " + q + " खरीद लिए गए. सामान आपके बैग में है.", "Bought " + q + " of " + bulkLabel(item) + ". Items are in your bag."))
+                    dlg.dismiss()
+                } else {
+                    Sfx.play("train_penalty", 0.8f)
+                    speak(if (r.code == 402) L.tr("गेम रुपये कम हैं.", "Not enough game rupees.") else L.tr("कुछ गड़बड़ हुई. भुगतान नहीं हुआ.", "Something went wrong. Payment failed."))
+                }
+                refresh()
+            })
+        }
+    }
     private fun buy(item: String, name: String) {
         if (busy) return
         if (Net.token == null) { speak(L.tr("पहले लॉगिन कीजिए.", "Please sign in first.")); return }
