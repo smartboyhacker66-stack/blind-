@@ -117,8 +117,8 @@ object UpdateCheck {
                     if (apkUrl.isEmpty()) continue
                     val published = rel.getString("published_at")
                     val pub = fmt.parse(published.substring(0, 19))?.time ?: 0L
-                    val label = (if (pub > installed) "New version" else "This is not a new version") + " · " + rel.optString("name") + " · " + published.substring(0, 10)
-                    out.add(Triple(label, apkUrl, apkName))
+                    val label = (if (pub > installed) "New version" else "This is not a new version") + " · " + rel.optString("tag_name") + " · " + published.substring(0, 10)
+                    notesCache[apkUrl] = rel.optString("body"); out.add(Triple(label, apkUrl, apkName))
                 }
                 out
             } catch (e: Exception) {
@@ -131,20 +131,50 @@ object UpdateCheck {
         }.start()
     }
 
+    private val notesCache = HashMap<String, String>()
+
     private fun showVersionDialog(act: Activity, list: List<Triple<String, String, String>>) {
         if (list.isEmpty()) {
-            say(act, L.tr("कोई APK वाला version नहीं मिला.", "No version with an APK was found."))
+            say(act, "No version with an APK was found.")
             return
         }
         AlertDialog.Builder(act)
-            .setTitle(L.tr("सभी versions", "All versions"))
-            .setItems(list.map { it.first }.toTypedArray()) { _, i -> downloadApk(act, list[i].second, list[i].third) }
-            .setNegativeButton(L.tr("बंद करें", "Close"), null)
+            .setTitle("All versions")
+            .setItems(list.map { it.first }.toTypedArray()) { _, i -> showVersionDetail(act, list[i].first, list[i].second, list[i].third) }
+            .setNegativeButton("Close", null)
             .show()
     }
 
-    /** APK डाउनलोड करता है. पूरा होते ही इंस्टॉल का प्रॉम्प्ट खुलता है. */
-    private fun downloadApk(act: Activity, url: String, file: String) {
+    /** एक version की जानकारी, Download बटन, और उसी जगह progress; download पूरा होने पर Install बटन. */
+    private fun showVersionDetail(act: Activity, label: String, url: String, file: String) {
+        val notes = notesCache[url].orEmpty().trim()
+        val pad = (16 * act.resources.displayMetrics.density).toInt()
+        val box = android.widget.LinearLayout(act)
+        box.orientation = android.widget.LinearLayout.VERTICAL
+        box.setPadding(pad, pad, pad, pad)
+        val info = android.widget.TextView(act)
+        info.textSize = 16f
+        info.text = label + "\nFile: " + file + (if (notes.isNotEmpty()) "\n\nWhat's new:\n" + notes.take(600) else "")
+        val progress = android.widget.TextView(act)
+        progress.textSize = 16f
+        progress.text = "Not downloaded yet"
+        box.addView(info)
+        box.addView(progress)
+        val dlg = AlertDialog.Builder(act)
+            .setTitle("Update")
+            .setView(box)
+            .setPositiveButton("Download", null)
+            .setNegativeButton("Close", null)
+            .create()
+        dlg.show()
+        val btn = dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+        btn.setOnClickListener {
+            btn.isEnabled = false
+            startDownload(act, url, file, progress, btn)
+        }
+    }
+
+    private fun startDownload(act: Activity, url: String, file: String, progress: android.widget.TextView, btn: android.widget.Button) {
         val dm = act.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
         val req = android.app.DownloadManager.Request(Uri.parse(url))
             .setTitle(file)
@@ -152,21 +182,49 @@ object UpdateCheck {
             .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(act, android.os.Environment.DIRECTORY_DOWNLOADS, file)
         val id = dm.enqueue(req)
-        say(act, L.tr("डाउनलोड शुरू हुआ. पूरा होते ही इंस्टॉल का प्रॉम्प्ट आएगा.", "Download started. The install prompt will appear when it finishes."))
-        val rcv = object : android.content.BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) {
-                if (i.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1L) != id) return
-                try { act.unregisterReceiver(this) } catch (e: Exception) { }
-                val uri = dm.getUriForDownloadedFile(id) ?: return
-                val install = Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(uri, "application/vnd.android.package-archive")
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                c.startActivity(install)
+        val h = Handler(Looper.getMainLooper())
+        val poll = object : Runnable {
+            override fun run() {
+                val c = dm.query(android.app.DownloadManager.Query().setFilterById(id))
+                if (c == null || !c.moveToFirst()) {
+                    c?.close()
+                    h.postDelayed(this, 500)
+                    return
+                }
+                val status = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
+                val got = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                val total = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                c.close()
+                when (status) {
+                    android.app.DownloadManager.STATUS_SUCCESSFUL -> {
+                        progress.text = "Download complete"
+                        btn.text = "Install"
+                        btn.isEnabled = true
+                        btn.setOnClickListener { installFrom(act, dm.getUriForDownloadedFile(id)) }
+                        return
+                    }
+                    android.app.DownloadManager.STATUS_FAILED -> {
+                        progress.text = "Download failed. Press Download to try again."
+                        btn.isEnabled = true
+                        return
+                    }
+                    else -> {
+                        val pct = if (total > 0) (got * 100 / total).toInt() else 0
+                        progress.text = "Downloading: $pct%  (" + (got / 1048576) + " MB of " + (maxOf(total, 0L) / 1048576) + " MB)"
+                    }
+                }
+                h.postDelayed(this, 500)
             }
         }
-        val filter = android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE)
-        if (android.os.Build.VERSION.SDK_INT >= 33) act.registerReceiver(rcv, filter, Context.RECEIVER_EXPORTED)
-        else act.registerReceiver(rcv, filter)
+        h.post(poll)
+    }
+
+    private fun installFrom(act: Activity, uri: Uri?) {
+        if (uri == null) return
+        val install = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        act.startActivity(install)
     }
     private fun say(act: Activity, text: String) {
         TtsRouter.speak("announce", text)
