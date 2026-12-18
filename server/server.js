@@ -119,6 +119,7 @@ function createApp(store, hub, opts = {}) {
   let chatSeq = 0;
   ctl.onConsent = (id, status) => { const u = users.get(id); if (u) u.consent = status; };
   const DAY = 86400000;
+  const pinResetCodes = new Map();
   const payFails = new Map();
   async function reactivate(id, why) {
     const rec = await store.getUser(id);
@@ -671,7 +672,33 @@ function createApp(store, hub, opts = {}) {
       return send(res, 200, { ok: true, balance: nb, punctures, invoice: pr.invoice });
     }
 
-    if (path === '/api/pay/setpin' && req.method === 'POST') {
+    if (path === '/api/pay/reset-start' && req.method === 'POST') {
+      const rec0 = await store.getUser(user.id);
+      if (!rec0 || !rec0.tgChat) return send(res, 409, { error: 'no_telegram' });
+      if (!rec0.paymentId) return send(res, 409, { error: 'use_setpin' });
+      const tok = process.env.TELEGRAM_BOT_TOKEN;
+      if (!tok) return send(res, 503, { error: 'bot_off' });
+      let code = '';
+      for (let i = 0; i < 6; i++) code += String(crypto.randomInt(10));
+      const sent = await fetch(`https://api.telegram.org/bot${tok}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: rec0.tgChat, text: `Blind Hub PIN रीसेट का कोड: ${code}\nयह कोड 10 मिनट तक चलेगा. यह किसी को न बताएँ.` }) }).then((r) => r.ok).catch(() => false);
+      if (!sent) return send(res, 502, { error: 'send_failed' });
+      pinResetCodes.set(user.id, { code, exp: Date.now() + 600000, n: 0 });
+      return send(res, 200, { ok: true });
+    }
+    if (path === '/api/pay/reset-confirm' && req.method === 'POST') {
+      const entry = pinResetCodes.get(user.id);
+      if (!entry || entry.exp < Date.now()) { pinResetCodes.delete(user.id); return send(res, 400, { error: 'code_expired' }); }
+      if (entry.n >= 5) { pinResetCodes.delete(user.id); return send(res, 429, { error: 'too_many' }); }
+      if (String(body.code || '') !== entry.code) { entry.n += 1; return send(res, 401, { error: 'bad_code' }); }
+      const pin = String(body.pin || '');
+      if (!/^[0-9]{8}$/.test(pin)) return send(res, 400, { error: 'bad_pin_format' });
+      pinResetCodes.delete(user.id);
+      const rec1 = await store.getUser(user.id);
+      const pw1 = auth.hashPassword(pin);
+      await store.updateUser(user.id, { paySalt: pw1.salt, payHash: pw1.hash, paymentId: rec1.paymentId });
+      return send(res, 200, { ok: true, paymentId: rec1.paymentId });
+    }
+  if (path === '/api/pay/setpin' && req.method === 'POST') {
       const pin = String(body.pin || '');
       if (!/^[0-9]{8}$/.test(pin)) return send(res, 400, { error: 'bad_pin_format' });
       const rec = await store.getUser(user.id);
