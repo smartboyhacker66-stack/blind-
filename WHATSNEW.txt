@@ -1,0 +1,8 @@
+Blind Hub 2.4.2 - What's new
+
+- Update list: every version shows New version or This is not a new version. Tap a version, press Download, watch the progress, then press Install.
+- Luxury bus game (Mumbai to Delhi): passengers, fares, stops, obstacles and sound effects.
+- Flight simulator: 13 routes, gems for landing on a route.
+- Shop bulk buy: pick an item, type any quantity and see the total. One accident patch is bought automatically for every 5 items.
+- PIN reset through your linked Telegram: a code is sent to your Telegram chat, then set a new 8-digit PIN.
+- Train game: new engine start sound and a clearer sound with speed.
