@@ -360,7 +360,7 @@ class ShopActivity : AppCompatActivity() {
         box.addView(total)
         val note = android.widget.TextView(this)
         note.textSize = 15f
-        note.text = L.tr("हर 5 सामान पर 1 दुर्घटना पैच अपने-आप खरीदा जाएगा (जेम से कटेगा).", "1 accident patch is bought automatically for every 5 items (paid in Gems).")
+        note.text = L.tr("हर 5 सामान पर 1 दुर्घटना पैच अपने-आप खरीदा जाएगा (जेम हों तो जेम से, नहीं तो गेम रुपये से).", "1 accident patch is bought automatically for every 5 items (paid in Gems, or game rupees if Gems are short).")
         box.addView(note)
         fun recalc() {
             val q = qty.text.toString().toLongOrNull() ?: 0L
