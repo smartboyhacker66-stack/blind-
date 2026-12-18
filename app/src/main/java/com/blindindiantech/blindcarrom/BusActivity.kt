@@ -1,0 +1,309 @@
+package com.blindindiantech.blindcarrom
+
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import kotlin.math.abs
+import kotlin.random.Random
+
+/**
+ * लक्ज़री बस: मुंबई से दिल्ली. यात्री लेना, उतारना, रुकावटों से बचना और सुरक्षित पहुँचना.
+ * सब कुछ आवाज़ और स्क्रीन पर. कोई मुफ़्त सलाह नहीं: फ़ैसले आपके.
+ * V1: एक रूट, चार तरह की रुकावटें, यात्रियों का मूड और किराया, डीज़ल.
+ */
+class BusActivity : AppCompatActivity() {
+
+    private class Stop(val hi: String, val en: String, val km: Float)
+    private class Passenger(val name: String, var mood: Int, val fromStop: Int, val toStop: Int, val fare: Int)
+    private class Obstacle(val km: Float, val lane: Int, val kind: String)
+
+    private val stops = listOf(
+        Stop("मुंबई", "Mumbai", 0f),
+        Stop("पुणे", "Pune", 150f),
+        Stop("नासिक", "Nashik", 360f),
+        Stop("इंदौर", "Indore", 860f),
+        Stop("जयपुर", "Jaipur", 1440f),
+        Stop("दिल्ली", "Delhi", 1720f)
+    )
+    private val names = listOf("रमेश", "सुनीता", "अहमद", "गुरप्रीत", "प्रिया", "जॉन", "फ़ातिमा", "मोहन", "रीता", "इमरान")
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var running = false
+    private var ticks = 0L
+
+    // बस की हालत
+    private var throttle = 0          // 0 से 100
+    private var speed = 0f            // किलोमीटर प्रति घंटा
+    private var lane = 1              // 0 बाएँ, 1 बीच, 2 दाएँ
+    private var km = 0f               // कुल दूरी
+    private var fuel = 160f           // लीटर
+    private var hardBrakeThisTick = false
+    private var nextStop = 1          // अगला स्टॉप (index)
+    private var started = false
+    private var finished = false
+    private var score = 0
+    private var seats = 20
+
+    private val passengers = ArrayList<Passenger>()
+    private val obstacles = ArrayList<Obstacle>()
+    private var nextObstacleKm = 0f
+
+    private lateinit var status: TextView
+
+    private val loop = object : Runnable {
+        override fun run() {
+            if (!running) return
+            tick()
+            handler.postDelayed(this, TICK_MS)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        root.setPadding(pad, pad, pad, pad)
+        val scroll = ScrollView(this)
+        scroll.addView(root)
+        setContentView(scroll)
+
+        Ui.text(this, root, L.tr("लक्ज़री बस: मुंबई से दिल्ली", "Luxury bus: Mumbai to Delhi"), 24f, true)
+        status = Ui.text(this, root, L.tr("सफ़र शुरू करने के लिए नीचे का बटन दबाइए.", "Press the button below to start the trip."), 18f)
+
+        Ui.button(this, root, L.tr("सफ़र शुरू करें", "Start the trip")) { startTrip() }
+        Ui.holdButton(this, root, L.tr("गैस बढ़ाएँ", "Accelerate")) {
+            if (started && !finished) throttle = (throttle + 5).coerceAtMost(100)
+        }
+        Ui.holdButton(this, root, L.tr("ब्रेक लगाएँ", "Brake")) {
+            if (started && !finished) {
+                throttle = (throttle - 10).coerceAtLeast(0)
+                speed = (speed - 6f).coerceAtLeast(0f)
+                hardBrakeThisTick = true
+            }
+        }
+        Ui.holdButton(this, root, L.tr("बाईं लेन", "Left lane"), null, 400L) {
+            if (started && !finished) lane = (lane - 1).coerceAtLeast(0)
+        }
+        Ui.holdButton(this, root, L.tr("दाईं लेन", "Right lane"), null, 400L) {
+            if (started && !finished) lane = (lane + 1).coerceAtMost(2)
+        }
+        Ui.button(this, root, L.tr("हॉर्न बजाएँ", "Honk")) { Sfx.play("train_horn", 0.7f) }
+        Ui.button(this, root, L.tr("स्थिति सुनें", "Read the status")) { readStatus() }
+        Ui.button(this, root, L.tr("यात्रियों की सूची", "Passenger list")) { readPassengers() }
+        Ui.button(this, root, L.tr("वापस", "Back")) { finish() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!running) {
+            running = true
+            handler.post(loop)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        running = false
+        handler.removeCallbacks(loop)
+    }
+
+    private fun say(s: String, flush: Boolean = true) {
+        status.text = s
+        TtsRouter.speak("game", s, flush)
+    }
+
+    private fun startTrip() {
+        if (started) return
+        started = true
+        finished = false
+        km = 0f
+        fuel = 160f
+        speed = 0f
+        throttle = 0
+        lane = 1
+        nextStop = 1
+        score = 0
+        seats = 20
+        passengers.clear()
+        obstacles.clear()
+        nextObstacleKm = 120f
+        boardPassengers(0)
+        say(L.tr(
+            "सफ़र शुरू. मुंबई के डिपो से निकलिए. गैस से गति बढ़ेगी, ब्रेक से धीमी. बाईं या दाईं लेन बदल सकते हैं. पहला स्टॉप पुणे है.",
+            "Trip started. Leave the Mumbai depot. Accelerate to speed up, brake to slow down. You can change lanes. The first stop is Pune."
+        ))
+    }
+
+    /** स्टॉप पर नए यात्री चढ़ते हैं. मंज़िल हमेशा आगे वाला स्टॉप होती है. */
+    private fun boardPassengers(stopIdx: Int) {
+        val room = seats - passengers.size
+        if (room <= 0 || stopIdx >= stops.size - 1) return
+        val count = Random.nextInt(0, minOf(4, room) + 1)
+        repeat(count) {
+            val to = Random.nextInt(stopIdx + 1, stops.size)
+            val fare = 80 + 40 * (to - stopIdx)
+            passengers.add(Passenger(names[Random.nextInt(names.size)], 70 + Random.nextInt(0, 30), stopIdx, to, fare))
+        }
+    }
+
+    private fun tick() {
+        ticks++
+        if (!started || finished) return
+
+        // गति: गैस से बढ़ती है, बिना दबाए धीरे-धीरे कम होती है
+        val target = throttle * 1.2f
+        speed += ((target - speed) * 0.08f).coerceIn(-12f, 6f)
+        speed = speed.coerceIn(0f, 120f)
+
+        // दूरी और डीज़ल
+        val stepKm = speed / 3600f * DT * SCALE
+        km += stepKm
+        fuel -= stepKm * 0.08f
+        if (fuel <= 0f) {
+            fuel = 0f
+            speed = 0f
+            throttle = 0
+            say(L.tr("डीज़ल ख़त्म! बस रुक गई. अगले पंप तक धक्का देना पड़ेगा.", "Out of diesel! The bus has stopped. You must push it to the next pump."))
+            finished = true
+            return
+        }
+
+        // बहुत तेज़ ब्रेक: यात्रियों का मूड गिरता है
+        if (hardBrakeThisTick && speed > 0f) {
+            passengers.forEach { it.mood = (it.mood - 2).coerceAtLeast(0) }
+        }
+        hardBrakeThisTick = false
+
+        // रुकावटें: जब बस उनके पास पहुँचे
+        checkObstacles()
+        spawnObstacles()
+
+        // स्टॉप आने पर
+        if (nextStop < stops.size && km >= stops[nextStop].km) arriveAt(nextStop)
+
+        // यात्रियों का मूड धीरे-धीरे बदलता है
+        if (ticks % 40L == 0L) passengers.forEach { it.mood = (it.mood - 1).coerceAtLeast(0) }
+        // जिनका मूड ख़त्म, वे बीच में उतर जाते हैं और शिकायत करते हैं
+        val angry = passengers.filter { it.mood <= 0 }
+        if (angry.isNotEmpty()) {
+            passengers.removeAll(angry)
+            score -= 50 * angry.size
+            say(L.tr("${angry.size} यात्री नाराज़ होकर बीच में उतर गए. ${50 * angry.size} रुपये कटे.", "${angry.size} passenger(s) got angry and left. ${50 * angry.size} rupees deducted."))
+        }
+    }
+
+    private fun spawnObstacles() {
+        while (km + 300f >= nextObstacleKm && nextObstacleKm < stops.last().km - 50f) {
+            val kind = listOf("pothole", "breaker", "cattle", "police")[Random.nextInt(4)]
+            obstacles.add(Obstacle(nextObstacleKm, Random.nextInt(0, 3), kind))
+            nextObstacleKm += 60f + Random.nextInt(0, 80)
+        }
+        // आगे की रुकावट का इशारा (जब 300 km दूर हो)
+        obstacles.filter { it.km - km in 280f..300f }.forEach { ob ->
+            if (ticks % 4L == 0L) Sfx.playLR("ding", 0.6f, 0.6f, 1f)
+        }
+    }
+
+    /** रुकावट तक पहुँचने पर: लेन और गति से तय होता है कि क्या हुआ. */
+    private fun checkObstacles() {
+        val it = obstacles.iterator()
+        while (it.hasNext()) {
+            val ob = it.next()
+            if (km < ob.km) continue
+            it.remove()
+            val sameLane = ob.lane == lane
+            when (ob.kind) {
+                "pothole" -> if (sameLane && speed > 40f) {
+                    fuel -= 0f
+                    passengers.forEach { p -> p.mood = (p.mood - 6).coerceAtLeast(0) }
+                    Sfx.play("thud", 0.9f)
+                    say(L.tr("गड्ढा! तेज़ झटका लगा, यात्री परेशान हुए.", "Pothole! A hard jolt, passengers are upset."))
+                } else {
+                    say(L.tr("गड्ढा बच गए.", "Missed the pothole."), false)
+                }
+                "breaker" -> if (sameLane && speed > 30f) {
+                    passengers.forEach { p -> p.mood = (p.mood - 8).coerceAtLeast(0) }
+                    Sfx.play("crash", 0.7f)
+                    say(L.tr("स्पीड ब्रेकर पर ज़ोर का झटका. धीमे चलाइए.", "A big jolt at the speed breaker. Slow down next time."))
+                } else {
+                    say(L.tr("स्पीड ब्रेकर पार हुआ.", "Crossed the speed breaker."), false)
+                }
+                "cattle" -> if (sameLane && speed > 20f) {
+                    score -= 200
+                    Sfx.play("crash", 1f)
+                    say(L.tr("सड़क पर गाय! टक्कर हुई. 200 रुपये का नुकसान.", "A cow on the road! You hit it. 200 rupees lost."))
+                    throttle = 0
+                    speed = 0f
+                } else {
+                    say(L.tr("सड़क पर गाय दिखी और आप बच गए.", "A cow was on the road and you avoided it."), false)
+                }
+                "police" -> if (speed > 10f) {
+                    score -= 100
+                    Sfx.play("ui_info", 0.8f)
+                    say(L.tr("पुलिस चेकपोस्ट. रुकने को कहा गया, आप नहीं रुके. 100 रुपये का चालान.", "Police checkpoint. You did not stop when asked. A fine of 100 rupees."))
+                } else {
+                    say(L.tr("पुलिस चेकपोस्ट पर सही तरीके से रुके.", "You stopped properly at the police checkpoint."))
+                    score += 20
+                }
+            }
+        }
+    }
+
+    private fun arriveAt(idx: Int) {
+        val stop = stops[idx]
+        var paid = 0
+        val leaving = passengers.filter { it.toStop == idx }
+        for (p in leaving) {
+            val pay = if (p.mood >= 50) p.fare else p.fare / 2
+            paid += pay
+            if (p.mood >= 80) paid += 20
+        }
+        passengers.removeAll(leaving)
+        score += paid
+        fuel = if (stop.en == "Pune" || stop.en == "Indore" || stop.en == "Jaipur") 160f else fuel
+        nextStop = idx + 1
+        if (idx == stops.size - 1) {
+            finished = true
+            say(L.tr(
+                "दिल्ली पहुँच गए! सफ़र पूरा हुआ. कुल कमाई ${score} रुपये. बचे हुए यात्री: ${passengers.size}.",
+                "You reached Delhi! The trip is complete. Total earnings ${score} rupees. Passengers still on board: ${passengers.size}."
+            ))
+            return
+        }
+        boardPassengers(idx)
+        say(L.tr(
+            "${stop.hi} स्टॉप. ${leaving.size} यात्री उतरे, ${paid} रुपये मिले. ${passengers.size} यात्री बस में हैं.",
+            "${stop.en} stop. ${leaving.size} passengers got off, ${paid} rupees earned. ${passengers.size} passengers on board."
+        ))
+    }
+
+    private fun readStatus() {
+        val where = stops.lastOrNull { km >= it.km }?.let { L.tr(it.hi, it.en) } ?: L.tr("मुंबई", "Mumbai")
+        say(L.tr(
+            "स्टॉप: $where. गति ${speed.toInt()} किलोमीटर प्रति घंटा. डीज़ल ${fuel.toInt()} लीटर. लेन ${lane + 1}. यात्री ${passengers.size}. कमाई $score रुपये.",
+            "Stop: $where. Speed ${speed.toInt()} kilometres per hour. Diesel ${fuel.toInt()} litres. Lane ${lane + 1}. Passengers ${passengers.size}. Earnings $score rupees."
+        ))
+    }
+
+    private fun readPassengers() {
+        if (passengers.isEmpty()) {
+            say(L.tr("बस में कोई यात्री नहीं है.", "There are no passengers on board."))
+            return
+        }
+        val list = passengers.joinToString(". ") { p ->
+            L.tr("${p.name}, मूड ${p.mood}, मंज़िल ${L.tr(stops[p.toStop].hi, stops[p.toStop].en)}", "${p.name}, mood ${p.mood}, going to ${stops[p.toStop].en}")
+        }
+        say(list)
+    }
+
+    companion object {
+        private const val TICK_MS = 250L
+        private const val DT = 0.25f
+        private const val SCALE = 120f
+    }
+}
