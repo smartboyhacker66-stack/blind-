@@ -373,7 +373,7 @@ class ShopActivity : AppCompatActivity() {
             override fun afterTextChanged(s: android.text.Editable?) {}
         })
         recalc()
-        val dlg = AlertDialog.Builder(this)
+        val dlg = android.app.AlertDialog.Builder(this)
             .setTitle(L.tr("थोक खरीद", "Bulk buy"))
             .setView(box)
             .setPositiveButton(L.tr("खरीदो", "Buy"), null)
