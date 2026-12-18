@@ -82,6 +82,7 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: Blind Hub build ${{ github.run_number }}
           make_latest: true
+          body_path: WHATSNEW.txt
           files: |
             out/BlindHub-android/*
             out/BlindHub-windows-exe/*.exe

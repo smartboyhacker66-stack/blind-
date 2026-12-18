@@ -154,7 +154,7 @@ object UpdateCheck {
         box.setPadding(pad, pad, pad, pad)
         val info = android.widget.TextView(act)
         info.textSize = 16f
-        info.text = label + "\nFile: " + file + (if (notes.isNotEmpty()) "\n\nWhat's new:\n" + notes.take(600) else "")
+        info.text = label + "\nFile: " + file + (if (notes.isNotEmpty()) "\n\nWhat's new:\n" + notes.take(2000) else "")
         val progress = android.widget.TextView(act)
         progress.textSize = 16f
         progress.text = "Not downloaded yet"
