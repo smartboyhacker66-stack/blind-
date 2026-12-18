@@ -106,11 +106,66 @@ class PayActivity : AppCompatActivity() {
             text(L.tr("PIN बदलें", "Change PIN"), 20f, true)
             val old = edit(L.tr("पुराना PIN", "Old PIN"), pinType, 8)
             val nw = edit(L.tr("नया 8 अंकों का PIN", "New 8 digit PIN"), pinType, 8)
-            btn(L.tr("PIN बदलें", "Change PIN")) { setPin(nw.text.toString(), old.text.toString()) }
+            btn(L.tr("PIN भूल गए? Telegram से रीसेट करें", "Forgot PIN? Reset via Telegram")) { resetPinStart() }
+        btn(L.tr("PIN बदलें", "Change PIN")) { setPin(nw.text.toString(), old.text.toString()) }
         }
         btn(L.tr("वापस", "Back"), "back") { finish() }
     }
 
+    private fun resetPinStart() {
+        if (busy) return
+        busy = true
+        Net.bg({ Net.call("POST", "/api/pay/reset-start", JSONObject()) }, { r ->
+            busy = false
+            if (!destroyed) {
+                if (r.ok) {
+                    speak(L.tr("कोड आपके Telegram पर भेज दिया गया है.", "The code has been sent to your Telegram."))
+                    showResetEntry()
+                } else {
+                    speak(when (r.error) {
+                        "no_telegram" -> L.tr("पहले अपना Telegram लिंक कीजिए.", "Please link your Telegram first.")
+                        "use_setpin" -> L.tr("पहले PIN बनाइए.", "Please create a PIN first.")
+                        else -> L.tr("कोड नहीं भेजा जा सका.", "Could not send the code.")
+                    })
+                }
+            }
+        })
+    }
+
+    private fun showResetEntry() {
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val box = android.widget.LinearLayout(this)
+        box.orientation = android.widget.LinearLayout.VERTICAL
+        box.setPadding(pad, pad, pad, pad)
+        val code = edit(L.tr("Telegram पर आया 6 अंकों का कोड", "6-digit code from Telegram"), android.text.InputType.TYPE_CLASS_NUMBER, 6)
+        val pin = edit(L.tr("नया 8 अंकों का PIN", "New 8-digit PIN"), android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD, 8)
+        box.addView(code)
+        box.addView(pin)
+        android.app.AlertDialog.Builder(this)
+            .setTitle(L.tr("PIN रीसेट", "Reset PIN"))
+            .setView(box)
+            .setPositiveButton(L.tr("रीसेट करें", "Reset")) { _, _ -> confirmReset(code.text.toString().trim(), pin.text.toString()) }
+            .setNegativeButton(L.tr("रद्द करें", "Cancel"), null)
+            .show()
+    }
+
+    private fun confirmReset(code: String, pin: String) {
+        if (busy) return
+        if (pin.length != 8) { speak(L.tr("PIN ठीक आठ अंकों का होना चाहिए.", "The PIN must be exactly eight digits.")); return }
+        busy = true
+        Net.bg({ Net.call("POST", "/api/pay/reset-confirm", JSONObject().put("code", code).put("pin", pin)) }, { r ->
+            busy = false
+            if (!destroyed) {
+                if (r.ok) { receipt(L.tr("नया PIN सेट हो गया. PIN किसी को न बताइए.", "New PIN saved. Never share your PIN.")); refresh() }
+                else speak(when (r.error) {
+                    "bad_code" -> L.tr("कोड गलत है.", "The code is wrong.")
+                    "code_expired" -> L.tr("कोड की अवधि ख़त्म हो गई. फिर से कोड मँगाइए.", "The code has expired. Ask for a new one.")
+                    "too_many" -> L.tr("बहुत बार गलत कोड. नया कोड मँगाइए.", "Too many wrong tries. Ask for a new code.")
+                    else -> L.tr("PIN रीसेट नहीं हो पाया.", "Could not reset the PIN.")
+                })
+            }
+        })
+    }
     private fun setPin(pin: String, old: String) {
         if (busy) return
         if (pin.length != 8) { speak(L.tr("PIN ठीक आठ अंकों का होना चाहिए.", "The PIN must be exactly eight digits.")); return }
