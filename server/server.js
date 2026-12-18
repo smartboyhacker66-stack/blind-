@@ -936,14 +936,17 @@ function createApp(store, hub, opts = {}) {
       const bal = await store.getBalance(user.id);
       if (bal === null || bal < total) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: total });
       const patchK = Math.floor(qty / 5);
-      const patchCost = patchK > 0 ? (await getPrices()).patch_gems * patchK : 0;
+      const patchUnit = patchK > 0 ? (await getPrices()).patch_gems * patchK : 0;
       const gemsNow = (rec && rec.gems) || 0;
-      if (gemsNow < patchCost) return send(res, 402, { error: 'need_gems', needGems: patchCost });
-      const nb = await store.adjustBalance(user.id, -total);
+      const patchInGems = patchUnit > 0 && gemsNow >= patchUnit;
+      const patchInRupees = patchUnit > 0 && !patchInGems ? patchUnit : 0;
+      const gemsCost = patchInGems ? patchUnit : 0;
+      if (bal < total + patchInRupees) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: total + patchInRupees });
+      const nb = await store.adjustBalance(user.id, -(total + patchInRupees));
       const pr = await recordPurchase(rec, item + ' x' + qty, total);
       const bag = { ...((rec && rec.bag) || {}) };
       bag[item] = (bag[item] || 0) + qty;
-      await store.updateUser(user.id, { bag, history: pr.hist, gems: gemsNow - patchCost, patches: ((rec && rec.patches) || 0) + patchK });
+      await store.updateUser(user.id, { bag, history: pr.hist, gems: gemsNow - gemsCost, patches: ((rec && rec.patches) || 0) + patchK });
       return send(res, 200, { ok: true, balance: nb, item, qty, total, invoice: pr.invoice });
     }
   if (path === '/api/shop/buy' && req.method === 'POST') {
