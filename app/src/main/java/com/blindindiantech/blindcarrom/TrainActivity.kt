@@ -95,6 +95,7 @@ class TrainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var brakeStream = 0       // लोहे की रगड़ (सिर्फ़ ब्रेक पर)
     private var jerkCountdown = 0L
     private var engineOn = true
+    private var loopGate = 0L   // इंजन चालू होने की आवाज़ के बाद ही चालू लूप
     private var chainOn = false
     private var silentDepart = false
     private var readyPressed = false
@@ -802,7 +803,7 @@ private fun routeFromJson(txt: String): Route? = try {
     private fun toggleEngine() {
         engineOn = !engineOn
         if (engineOn) {
-            Sfx.play(engSound("on"), 0.9f)
+            loopGate = SystemClock.uptimeMillis() + 1600; Sfx.play(engSound("on"), 0.9f)
             startLoops()
             say(L.tr("इंजन चालू. पंखे, बत्तियाँ और केबिन की रोशनी चालू.", "Engine on. Fans, lights and cabin lights are on."), false)
         } else {
@@ -986,7 +987,7 @@ private fun routeFromJson(txt: String): Route? = try {
         add(L.tr("यात्रा छोड़ें", "End the journey"), "back") { finish(false, abandoned = true) }
 
         startLoops()
-        handler.postDelayed({ if (!destroyed && screen == "drive") Sfx.play(engSound("on"), 0.8f) }, 300)
+        handler.postDelayed({ if (!destroyed && screen == "drive") loopGate = SystemClock.uptimeMillis() + 1600; Sfx.play(engSound("on"), 0.8f) }, 300)
         handler.postDelayed(ticker, 100)
         handler.postDelayed({
             pa(
@@ -1586,7 +1587,7 @@ private fun routeFromJson(txt: String): Route? = try {
     private fun updateLoops() {
         if (!engineOn) return
         if (engineStream == 0 || humStream == 0 || rollStream == 0) {
-            if (Fx.soundOn) startLoops()
+            if (Fx.soundOn && SystemClock.uptimeMillis() >= loopGate) startLoops()
             return
         }
         val max = maxKmh / 3.6f
@@ -1605,9 +1606,9 @@ private fun routeFromJson(txt: String): Route? = try {
             val name = when (want) { 1 -> "train_accel"; 2 -> "train_decel"; 3 -> "train_cruise_hi"; else -> "train_cruise" }
             rollStream = Sfx.playLoopRate(name, 0f, 1f)
         }
-        Sfx.tune(engineStream, 0.08f + 0.5f * f, 0.5f + 1.2f * f)
-        Sfx.tune(humStream, 0.05f + 0.1f * f, 1.0f)
-        Sfx.tune(rollStream, if (speed < 0.3f) 0f else 0.1f + 0.5f * f, 0.85f + 0.25f * f)
+        Sfx.tune(engineStream, 0.12f + 0.8f * f, 0.55f + 1.6f * f)
+        Sfx.tune(humStream, 0.05f + 0.25f * f, 1.0f + 0.3f * f)
+        Sfx.tune(rollStream, if (speed < 0.3f) 0f else 0.15f + 0.6f * f, 0.85f + 0.4f * f)
         // झटके: गति के साथ बीच-बीच में पटरी का जोड़ (जेरक)
         val now = SystemClock.uptimeMillis()
         if (speed > 3f && now > jerkCountdown) {
