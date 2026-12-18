@@ -118,7 +118,7 @@ object UpdateCheck {
                     val published = rel.getString("published_at")
                     val pub = fmt.parse(published.substring(0, 19))?.time ?: 0L
                     val label = (if (pub > installed) "New version" else "This is not a new version") + " · " + rel.optString("tag_name") + " · " + published.substring(0, 10)
-                    notesCache[apkUrl] = rel.optString("body"); out.add(Triple(label, apkUrl, apkName))
+                    notesCache[apkUrl] = if (rel.isNull("body")) "" else rel.optString("body"); out.add(Triple(label, apkUrl, apkName))
                 }
                 out
             } catch (e: Exception) {
@@ -183,17 +183,24 @@ object UpdateCheck {
             .setDestinationInExternalFilesDir(act, android.os.Environment.DIRECTORY_DOWNLOADS, file)
         val id = dm.enqueue(req)
         val h = Handler(Looper.getMainLooper())
+        val started = android.os.SystemClock.elapsedRealtime()
         val poll = object : Runnable {
             override fun run() {
                 val c = dm.query(android.app.DownloadManager.Query().setFilterById(id))
                 if (c == null || !c.moveToFirst()) {
                     c?.close()
+                    if (android.os.SystemClock.elapsedRealtime() - started > 90000L) {
+                        progress.text = "Download did not start. Check your internet and press Download again."
+                        btn.isEnabled = true
+                        return
+                    }
                     h.postDelayed(this, 500)
                     return
                 }
                 val status = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
                 val got = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
                 val total = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                val reason = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON))
                 c.close()
                 when (status) {
                     android.app.DownloadManager.STATUS_SUCCESSFUL -> {
@@ -204,14 +211,29 @@ object UpdateCheck {
                         return
                     }
                     android.app.DownloadManager.STATUS_FAILED -> {
-                        progress.text = "Download failed. Press Download to try again."
+                        progress.text = "Download failed (code $reason). Press Download to try again."
                         btn.isEnabled = true
                         return
                     }
-                    else -> {
-                        val pct = if (total > 0) (got * 100 / total).toInt() else 0
-                        progress.text = "Downloading: $pct%  (" + (got / 1048576) + " MB of " + (maxOf(total, 0L) / 1048576) + " MB)"
+                    android.app.DownloadManager.STATUS_PAUSED -> {
+                        progress.text = "Download paused (code $reason). Waiting for internet..."
                     }
+                    android.app.DownloadManager.STATUS_PENDING -> {
+                        progress.text = "Starting download..."
+                    }
+                    else -> {
+                        if (total > 0) {
+                            val pct = (got * 100 / total).toInt()
+                            progress.text = "Downloading: $pct%  (" + (got / 1048576) + " MB of " + (total / 1048576) + " MB)"
+                        } else {
+                            progress.text = "Downloading: " + (got / 1024) + " KB so far..."
+                        }
+                    }
+                }
+                if (got == 0L && android.os.SystemClock.elapsedRealtime() - started > 90000L) {
+                    progress.text = "No data received (code $reason). Check your internet and press Download again."
+                    btn.isEnabled = true
+                    return
                 }
                 h.postDelayed(this, 500)
             }
