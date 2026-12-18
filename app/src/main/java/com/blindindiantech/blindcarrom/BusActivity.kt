@@ -46,6 +46,7 @@ class BusActivity : AppCompatActivity() {
     private var started = false
     private var finished = false
     private var score = 0
+    private var busLoop = 0
     private var seats = 20
 
     private val passengers = ArrayList<Passenger>()
@@ -83,7 +84,7 @@ class BusActivity : AppCompatActivity() {
             if (started && !finished) {
                 throttle = (throttle - 10).coerceAtLeast(0)
                 speed = (speed - 6f).coerceAtLeast(0f)
-                hardBrakeThisTick = true
+                hardBrakeThisTick = true; Sfx.play("train_brake_hiss", 0.5f)
             }
         }
         Ui.holdButton(this, root, L.tr("बाईं लेन", "Left lane"), null, 400L) {
@@ -119,7 +120,7 @@ class BusActivity : AppCompatActivity() {
 
     private fun startTrip() {
         if (started) return
-        started = true
+        started = true; if (busLoop != 0) Sfx.stop(busLoop); Sfx.play("eng_fast_on", 0.9f); busLoop = Sfx.playLoopRate("eng_fast_loop", 0f, 0.8f)
         finished = false
         km = 0f
         fuel = 160f
@@ -153,12 +154,14 @@ class BusActivity : AppCompatActivity() {
 
     private fun tick() {
         ticks++
-        if (!started || finished) return
+        if (!started || finished) { if (busLoop != 0) { Sfx.stop(busLoop); busLoop = 0 }; return }
 
         // गति: गैस से बढ़ती है, बिना दबाए धीरे-धीरे कम होती है
         val target = throttle * 1.2f
         speed += ((target - speed) * 0.08f).coerceIn(-12f, 6f)
         speed = speed.coerceIn(0f, 120f)
+        val sf = (speed / 120f).coerceIn(0f, 1f)
+        if (busLoop != 0) Sfx.tune(busLoop, 0.12f + 0.6f * sf, 0.6f + 1.0f * sf)
 
         // दूरी और डीज़ल
         val stepKm = speed / 3600f * DT * SCALE
@@ -192,7 +195,7 @@ class BusActivity : AppCompatActivity() {
         val angry = passengers.filter { it.mood <= 0 }
         if (angry.isNotEmpty()) {
             passengers.removeAll(angry)
-            score -= 50 * angry.size
+            score -= 50 * angry.size; Sfx.play("train_penalty", 0.7f)
             say(L.tr("${angry.size} यात्री नाराज़ होकर बीच में उतर गए. ${50 * angry.size} रुपये कटे.", "${angry.size} passenger(s) got angry and left. ${50 * angry.size} rupees deducted."))
         }
     }
@@ -244,7 +247,7 @@ class BusActivity : AppCompatActivity() {
                 }
                 "police" -> if (speed > 10f) {
                     score -= 100
-                    Sfx.play("ui_info", 0.8f)
+                    Sfx.play("beep", 0.8f)
                     say(L.tr("पुलिस चेकपोस्ट. रुकने को कहा गया, आप नहीं रुके. 100 रुपये का चालान.", "Police checkpoint. You did not stop when asked. A fine of 100 rupees."))
                 } else {
                     say(L.tr("पुलिस चेकपोस्ट पर सही तरीके से रुके.", "You stopped properly at the police checkpoint."))
@@ -275,6 +278,7 @@ class BusActivity : AppCompatActivity() {
             ))
             return
         }
+        Sfx.play("train_door_open", 0.8f)
         boardPassengers(idx)
         say(L.tr(
             "${stop.hi} स्टॉप. ${leaving.size} यात्री उतरे, ${paid} रुपये मिले. ${passengers.size} यात्री बस में हैं.",
