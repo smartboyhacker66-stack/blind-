@@ -380,7 +380,7 @@ class ShopActivity : AppCompatActivity() {
             .setNegativeButton(L.tr("बंद करें", "Close"), null)
             .create()
         dlg.show()
-        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             if (busy) return@setOnClickListener
             val item = names.getOrNull(spin.selectedItemPosition) ?: return@setOnClickListener
             val q = qty.text.toString().toLongOrNull() ?: 0L
