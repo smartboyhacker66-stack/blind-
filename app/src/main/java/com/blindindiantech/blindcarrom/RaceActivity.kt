@@ -85,7 +85,7 @@ class RaceActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val sv = ScrollView(this)
         sv.addView(content)
         setContentView(sv)
-        tts = TextToSpeech(this, this)
+        val engPick = prefs.getString("race_tts_engine", "") ?: ""; tts = if (engPick.isEmpty()) TextToSpeech(this, this) else TextToSpeech(this, this, engPick)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 Fx.press(this@RaceActivity, "back")
@@ -103,8 +103,40 @@ class RaceActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun say(text: String, flush: Boolean = true) {
-        if (!ttsReady) return
+    private fun ttsEngines(): List<Pair<String, String>> {
+        val pm = packageManager
+        val intent = android.content.Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE)
+        return pm.queryIntentServices(intent, 0).map { ri -> Pair(ri.serviceInfo.packageName, ri.loadLabel(pm).toString()) }.distinctBy { it.first }
+    }
+
+    private fun recreateTts() {
+        try { tts?.shutdown() } catch (e: Exception) { }
+        ttsReady = false
+        val eng = prefs.getString("race_tts_engine", "") ?: ""
+        tts = if (eng.isEmpty()) TextToSpeech(this, this) else TextToSpeech(this, this, eng)
+    }
+
+    /** पहली बार रेस खोलने पर: कमेंट्री के लिए TTS चुनें, या बंद रखें. */
+    private fun askCommentaryOnce() {
+        if (prefs.getBoolean("race_commentary_asked", false)) return
+        val engines = ttsEngines()
+        val labels = (engines.map { it.second } + listOf(L.tr("कमेंट्री बंद रखें", "Keep commentary off"))).toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle(L.tr("रेस की कमेंट्री के लिए TTS चुनें", "Choose a TTS for race commentary"))
+            .setCancelable(false)
+            .setItems(labels) { _, i ->
+                prefs.edit().putBoolean("race_commentary_asked", true).apply()
+                if (i < engines.size) {
+                    prefs.edit().putString("race_tts_engine", engines[i].first).putBoolean("race_commentary", true).apply()
+                    recreateTts()
+                } else {
+                    prefs.edit().putBoolean("race_commentary", false).apply()
+                }
+            }
+            .show()
+    }
+private fun say(text: String, flush: Boolean = true) {
+        if (!ttsReady || !prefs.getBoolean("race_commentary", false)) return
         tts?.speak(text, if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "race")
     }
 
@@ -166,6 +198,7 @@ class RaceActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     // ---------- मेन्यू ----------
     private fun screenMenu() {
+        askCommentaryOnce()
         screen = "menu"
         clear()
         title(L.tr("ऑनलाइन रेस", "Online race"))
@@ -297,6 +330,7 @@ class RaceActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         gas = false; brake = false; finished = false; lastCount = 99; lastEvac = 99; lowTold = false; told.clear()
         title(L.tr("रेस", "Race"))
         statusView = info(L.tr("रेस शुरू होने वाली है.", "The race is about to start."))
+        button(L.tr("स्थिति सुनें", "Read status")) { say(statusView?.text?.toString() ?: "", true) }
         gasBtn = button(L.tr("गैस चालू करें", "Gas on"), "power_up") { gas = !gas; gasBtn?.text = if (gas) L.tr("गैस बंद करें", "Gas off") else L.tr("गैस चालू करें", "Gas on"); sendInput(false) }
         brakeBtn = button(L.tr("ब्रेक लगाएँ", "Apply brake"), "fine") { brake = !brake; brakeBtn?.text = if (brake) L.tr("ब्रेक छोड़ें", "Release brake") else L.tr("ब्रेक लगाएँ", "Apply brake"); sendInput(false) }
         button(L.tr("बूस्ट", "Boost"), "shoot") { sendInput(true) }
