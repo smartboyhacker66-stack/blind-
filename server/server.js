@@ -248,6 +248,13 @@ function createApp(store, hub, opts = {}) {
       return res.end(html);
     }
 
+    if (path === '/api/site' && req.method === 'GET') {
+      let links = [], pages = [];
+      try { links = JSON.parse((await store.getSetting('siteLinks')) || '[]'); } catch (e) { links = []; }
+      try { pages = JSON.parse((await store.getSetting('sitePages')) || '[]'); } catch (e) { pages = []; }
+      res.setHeader('Access-Control-Allow-Origin', 'https://blind-indian-tech-support.web.app');
+      return send(res, 200, { links: links.map((x) => ({ name: x.name, url: x.url })), pages: pages.map((x) => ({ slug: x.slug, title: x.title, body: x.body })) });
+    }
     if (path === '/api/ping') return send(res, 200, { ok: true, t: Date.now(), store: store.kind, version: '2.4.2', latestCode: Number(process.env.LATEST_CODE) || 242, minOnlineCode: Number(process.env.MIN_ONLINE_CODE) || 240, apkUrl: process.env.APK_URL || 'https://github.com/smartboyhacker66-stack/blind-/releases/latest' });
 
     if (admin && req.method === 'POST' && path === `/tg/${admin.secret}`) {
