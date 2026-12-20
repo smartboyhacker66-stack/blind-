@@ -360,7 +360,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        WhatsNew.maybeShow(this)
         if (::menu.isInitialized) refreshIdentity()
         Invites.start(this)
     }
