@@ -47,6 +47,9 @@ class BusActivity : AppCompatActivity() {
     private var finished = false
     private var score = 0
     private var busLoop = 0
+    private var stopWarnedFor = -1
+    private var policeWarnKm = -1f
+    private var policeHoldTicks = 0
     private var seats = 20
 
     private val passengers = ArrayList<Passenger>()
@@ -94,7 +97,7 @@ class BusActivity : AppCompatActivity() {
         Ui.holdButton(this, root, L.tr("दाईं लेन", "Right lane"), null, 400L) {
             if (started && !finished) lane = (lane + 1).coerceAtMost(2)
         }
-        Ui.button(this, root, L.tr("हॉर्न बजाएँ", "Honk")) { Sfx.play("bus_horn", 0.7f) }
+        Ui.button(this, root, L.tr("हॉर्न बजाएँ", "Honk")) { Sfx.play("bus_horn", 1f) }
         Ui.button(this, root, L.tr("स्थिति सुनें", "Read the status")) { readStatus() }
         Ui.button(this, root, L.tr("यात्रियों की सूची", "Passenger list")) { readPassengers() }
         Ui.button(this, root, L.tr("वापस", "Back")) { finish() }
@@ -121,7 +124,7 @@ class BusActivity : AppCompatActivity() {
 
     private fun startTrip() {
         if (started) return
-        started = true; if (busLoop != 0) Sfx.stop(busLoop); Sfx.play("bus_engine_start", 0.9f); busLoop = Sfx.playLoopRate("bus_engine_loop", 0f, 0.8f)
+        started = true; if (busLoop != 0) Sfx.stop(busLoop); Sfx.play("bus_engine_start", 1f); busLoop = Sfx.playLoopRate("bus_engine_loop", 0f, 0.8f)
         finished = false
         km = 0f
         fuel = 160f
@@ -184,11 +187,25 @@ class BusActivity : AppCompatActivity() {
         hardBrakeThisTick = false
 
         // रुकावटें: जब बस उनके पास पहुँचे
+        if (policeHoldTicks > 0) { policeHoldTicks--; speed = 0f; throttle = 0 }
+        obstacles.firstOrNull { it.kind == "police" && km >= it.km - 1.5f && km < it.km && it.km != policeWarnKm }?.let { ob ->
+            policeWarnKm = ob.km
+            say(L.tr("आगे पुलिस चेकपोस्ट है. बस पूरी तरह रोकें, फिर आगे बढ़ें.", "Police checkpoint ahead. Bring the bus to a full stop, then continue."), false)
+        }
         checkObstacles()
         spawnObstacles()
 
         // स्टॉप आने पर
-        if (nextStop < stops.size && km >= stops[nextStop].km) arriveAt(nextStop)
+        if (nextStop < stops.size && km >= stops[nextStop].km) {
+            if (speed < 5f) arriveAt(nextStop)
+            else if (km > stops[nextStop].km + 6f) {
+                nextStop++
+                say(L.tr("स्टॉप छूट गया. बस पूरी तरह नहीं रुकी, इसलिए यात्री नहीं चढ़े.", "You missed the stop. The bus did not stop fully, so no passengers boarded."), false)
+            } else if (stopWarnedFor != nextStop) {
+                stopWarnedFor = nextStop
+                say(L.tr("स्टॉप आ गया. यात्री चढ़ाने के लिए बस पूरी तरह रोकें.", "Stop reached. Bring the bus to a full stop to pick up passengers."), false)
+            }
+        }
 
         // यात्रियों का मूड धीरे-धीरे बदलता है
         if (ticks % 40L == 0L) passengers.forEach { it.mood = (it.mood - 1).coerceAtLeast(0) }
@@ -246,12 +263,12 @@ class BusActivity : AppCompatActivity() {
                 } else {
                     say(L.tr("सड़क पर गाय दिखी और आप बच गए.", "A cow was on the road and you avoided it."), false)
                 }
-                "police" -> if (speed > 10f) {
+                "police" -> if (speed > 5f) {
                     score -= 100
                     Sfx.play("bus_police_whistle", 0.8f)
                     say(L.tr("पुलिस चेकपोस्ट. रुकने को कहा गया, आप नहीं रुके. 100 रुपये का चालान.", "Police checkpoint. You did not stop when asked. A fine of 100 rupees."))
                 } else {
-                    say(L.tr("पुलिस चेकपोस्ट पर सही तरीके से रुके.", "You stopped properly at the police checkpoint."))
+                    say(L.tr("पुलिस चेकपोस्ट पर सही तरीके से रुके.", "You stopped properly at the police checkpoint.")); policeHoldTicks = 12
                     score += 20
                 }
             }
@@ -279,7 +296,7 @@ class BusActivity : AppCompatActivity() {
             ))
             return
         }
-        Sfx.play("bus_door_open", 0.8f); handler.postDelayed({ Sfx.play("bus_door_close", 0.8f) }, 2500)
+        Sfx.play("bus_door_open", 1f); handler.postDelayed({ Sfx.play("bus_door_close", 1f) }, 2500)
         boardPassengers(idx)
         say(L.tr(
             "${stop.hi} स्टॉप. ${leaving.size} यात्री उतरे, ${paid} रुपये मिले. ${passengers.size} यात्री बस में हैं.",
