@@ -97,7 +97,7 @@ class Race {
     const me = room.players.find((p) => p.id === userId);
     if (!tid || me.left || me.finished || me.crashed) return { error: 'no_target' };
     room.accidents = room.accidents || [];
-    const tgt = room.players.find((p) => p.id === tid); const tgtVip = !!(tgt && VEHICLES[tgt.vehicle] && VEHICLES[tgt.vehicle].vip); room.accidents.push(tgtVip ? { a: userId, b: userId, at: now + 4000 } : { a: userId, b: tid, at: now + 4000 });
+    const tgt = room.players.find((p) => p.id === tid); const tgtVip = !!(tgt && VEHICLES[tgt.vehicle] && VEHICLES[tgt.vehicle].vip); room.accidents.push({ a: userId, b: tid, at: now + 4000 });   // सिर्फ़ टारगेट की बाइक टूटेगी, VIP पर उल्टा असर नहीं
     this._ev(room, 'patch_used', userId, { to: tid });
     return { ok: true, afterMs: 4000 };
   }
@@ -268,7 +268,7 @@ class Race {
         for (const ac of room.accidents.slice()) {
           if (t < ac.at) continue;
           room.accidents.splice(room.accidents.indexOf(ac), 1);
-          for (const id of [ac.a, ac.b]) {
+          for (const id of [ac.b]) {   // सिर्फ़ टारगेट (b) crash होगा
             const p = room.players.find((x) => x.id === id);
             if (!p || p.left || p.finished || p.crashed) continue;
             p.crashed = true; p.left = true; p.v = 0;
