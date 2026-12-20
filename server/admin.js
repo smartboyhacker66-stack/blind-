@@ -77,7 +77,7 @@ function createAdmin({ store, hub, token, ctl, send, del, passHash, sendFile }) 
   const pendingOp = new Map(); const pendingPick = new Map();     // चैट -> 'allot' | 'reset' (बटन दबने के बाद अगला संदेश आईडी (और रकम) है)
   const awaiting = new Map();      // वे चैट जो पासवर्ड भेजने वाली हैं
   const fails = { n: 0, until: 0 };
-  let adminId;           // undefined = अभी पढ़ा नहीं, null = कोई एडमिन नहीं
+  const siteFlow = new Map(); let adminId;           // undefined = अभी पढ़ा नहीं, null = कोई एडमिन नहीं
   // एडमिन बनने का एक बार वाला कोड: हर बार सर्वर चालू होने पर नया बनता है और सिर्फ़ Render के लॉग में दिखता है
   const claimCode = crypto.randomBytes(9).toString('base64url');
 
@@ -200,6 +200,59 @@ async function handleUpdate(u) {
       fails.n += 1;
       if (fails.n >= 5) { fails.n = 0; fails.until = now + 10 * 60 * 1000; }
       return void (await out(chat, 'पासवर्ड ग़लत है.'));
+    }
+
+    // वेबसाइट प्रबंधन (सिर्फ़ एडमिन): /sitelink, /newpage, /sitelinks, /sitepages, /dellink N, /delpage slug, /cancelsite
+    if (admin && String(admin) === String(chat)) {
+      const RESERVED_SLUGS = ['index', 'privacy', 'terms', 'minor-safety', 'grievance', 'community', 'join', 'robots', 'sitemap', 'api'];
+      const readJ = async (k) => { try { return JSON.parse((await store.getSetting(k)) || '[]'); } catch (e) { return []; } };
+      const sf = siteFlow.get(String(chat));
+      if (sf && !text.startsWith('/')) {
+        if (sf.kind === 'link') {
+          if (sf.step === 'name') { sf.name = text.slice(0, 60); sf.step = 'url'; return void (await out(chat, `"${sf.name}" का पूरा लिंक (https:// से शुरू) भेजें.`)); }
+          if (sf.step === 'url') {
+            if (!/^https:\/\/\S+$/.test(text)) return void (await out(chat, 'लिंक https:// से शुरू होना चाहिए. फिर से भेजें.'));
+            const links = await readJ('siteLinks');
+            links.push({ name: sf.name, url: text, at: Date.now() });
+            await store.setSetting('siteLinks', JSON.stringify(links.slice(0, 50)));
+            siteFlow.delete(String(chat));
+            return void (await out(chat, `सेव हो गया: ${sf.name}. वेबसाइट पर अभी दिखेगा.`));
+          }
+        }
+        if (sf.kind === 'page') {
+          if (sf.step === 'title') { sf.title = text.slice(0, 120); sf.step = 'slug'; return void (await out(chat, 'पेज का छोटा नाम भेजें (URL के लिए, जैसे: rules). सिर्फ़ a-z, 0-9 और -')); }
+          if (sf.step === 'slug') {
+            const slug = text.toLowerCase();
+            if (!/^[a-z0-9-]{2,40}$/.test(slug) || RESERVED_SLUGS.includes(slug)) return void (await out(chat, 'यह नाम सही नहीं है या पहले से लिया हुआ है. दूसरा नाम भेजें.'));
+            sf.slug = slug; sf.step = 'body';
+            return void (await out(chat, 'अब पेज का पूरा लिखा हुआ text भेजें.'));
+          }
+          if (sf.step === 'body') {
+            const pages = (await readJ('sitePages')).filter((p) => p.slug !== sf.slug);
+            pages.push({ slug: sf.slug, title: sf.title, body: text.slice(0, 20000), at: Date.now() });
+            await store.setSetting('sitePages', JSON.stringify(pages.slice(0, 50)));
+            siteFlow.delete(String(chat));
+            return void (await out(chat, `पेज सेव हो गया: ${sf.slug}`));
+          }
+        }
+      }
+      if (/^\/sitelink(\s|$)/.test(text)) { siteFlow.set(String(chat), { kind: 'link', step: 'name' }); return void (await out(chat, 'लिंक का नाम भेजें (जैसे: YouTube चैनल)')); }
+      if (/^\/newpage(\s|$)/.test(text)) { siteFlow.set(String(chat), { kind: 'page', step: 'title' }); return void (await out(chat, 'पेज का शीर्षक (title) भेजें.')); }
+      if (/^\/cancelsite(\s|$)/.test(text)) { siteFlow.delete(String(chat)); return void (await out(chat, 'रद्द कर दिया.')); }
+      if (/^\/sitelinks(\s|$)/.test(text)) { const l = await readJ('siteLinks'); return void (await out(chat, l.length ? l.map((x, i) => `${i + 1}. ${x.name}: ${x.url}`).join('\n') : 'कोई लिंक नहीं है.')); }
+      if (/^\/sitepages(\s|$)/.test(text)) { const p = await readJ('sitePages'); return void (await out(chat, p.length ? p.map((x) => `- ${x.slug}: ${x.title}`).join('\n') : 'कोई पेज नहीं है.')); }
+      let mm;
+      if ((mm = /^\/dellink\s+(\d+)$/.exec(text))) {
+        const l = await readJ('siteLinks'); const i = Number(mm[1]) - 1;
+        if (i < 0 || i >= l.length) return void (await out(chat, 'गलत नंबर.'));
+        const [x] = l.splice(i, 1); await store.setSetting('siteLinks', JSON.stringify(l));
+        return void (await out(chat, `हटा दिया: ${x.name}`));
+      }
+      if ((mm = /^\/delpage\s+(\S+)$/.exec(text))) {
+        const p = (await readJ('sitePages')).filter((x) => x.slug !== mm[1].toLowerCase());
+        await store.setSetting('sitePages', JSON.stringify(p));
+        return void (await out(chat, `पेज हटा दिया: ${mm[1]}`));
+      }
     }
 
     if (/^\/start(\s|$)/.test(text)) {
