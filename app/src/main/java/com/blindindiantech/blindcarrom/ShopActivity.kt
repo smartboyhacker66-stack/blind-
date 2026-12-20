@@ -397,7 +397,7 @@ class ShopActivity : AppCompatActivity() {
                 if (r.ok) {
                     window.decorView.postDelayed({ Sfx.play("bus_box_drop", 0.8f) }, 500)
                     window.decorView.postDelayed({ Sfx.play("bus_paper_tear", 0.7f) }, 1000)
-                    speak(L.tr(bulkLabel(item) + " " + q + " खरीद लिए गए. सामान आपके बैग में है.", "Bought " + q + " of " + bulkLabel(item) + ". Items are in your bag."))
+                    receipt(L.tr(bulkLabel(item) + " " + q + " खरीद लिए गए. सामान आपके बैग में है.", "Bought " + q + " of " + bulkLabel(item) + ". Items are in your bag."))
                     dlg.dismiss()
                 } else {
                     Sfx.play("train_penalty", 0.8f)

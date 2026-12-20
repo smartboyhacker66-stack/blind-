@@ -899,7 +899,7 @@ function createApp(store, hub, opts = {}) {
       const tid = race.targetId(user.id, body.target);
       if (!tid) return send(res, 404, { error: 'no_target' });
       const t = await store.getUser(tid);
-      if (t && t.goldenUntil > Date.now()) return send(res, 403, { error: 'immune' });   // Golden Pass वाले सुरक्षित
+      // Accident patch: कोई भी ढाल (Golden Pass सहित) इसे नहीं रोकती   // Golden Pass वाले सुरक्षित
       const r = race.accident(user.id, body.target);
       if (r.error) return reply(r);
       await store.updateUser(user.id, { patches: rec.patches - 1 });
@@ -931,6 +931,7 @@ function createApp(store, hub, opts = {}) {
       if (!(qty >= 1)) return send(res, 400, { error: 'bad_qty' });
       const unit = (await getPrices())[item];
       if (!unit) return send(res, 400, { error: 'bad_item' });
+      if ((item.startsWith('veh_') || item.startsWith('engine_')) && qty !== 1) return send(res, 400, { error: 'qty_one_only' });
       const total = unit * qty;
       const rec = await store.getUser(user.id);
       const bal = await store.getBalance(user.id);
@@ -944,9 +945,11 @@ function createApp(store, hub, opts = {}) {
       if (bal < total + patchInRupees) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: total + patchInRupees });
       const nb = await store.adjustBalance(user.id, -(total + patchInRupees));
       const pr = await recordPurchase(rec, item + ' x' + qty, total);
-      const bag = { ...((rec && rec.bag) || {}) };
-      bag[item] = (bag[item] || 0) + qty;
-      await store.updateUser(user.id, { bag, history: pr.hist, gems: gemsNow - gemsCost, patches: ((rec && rec.patches) || 0) + patchK });
+      const upd = { history: pr.hist, gems: gemsNow - gemsCost + (item === 'gem_pack' ? 100 * qty : 0), patches: ((rec && rec.patches) || 0) + patchK + (item === 'patch_gems' ? qty : 0) };
+      if (item === 'puncture_patch') upd.punctures = ((rec && rec.punctures) || 0) + qty;
+      else if (item.startsWith('veh_') || item.startsWith('engine_')) { const ow = (rec && rec.owned) || []; upd.owned = ow.includes(item) ? ow : [...ow, item]; }
+      else if (item !== 'gem_pack' && item !== 'patch_gems') { const bag = { ...((rec && rec.bag) || {}) }; bag[item] = (bag[item] || 0) + qty; upd.bag = bag; }
+      await store.updateUser(user.id, upd);
       return send(res, 200, { ok: true, balance: nb, item, qty, total, invoice: pr.invoice });
     }
   if (path === '/api/shop/buy' && req.method === 'POST') {
