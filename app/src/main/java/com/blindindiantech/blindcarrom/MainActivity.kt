@@ -145,7 +145,7 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<Button>(R.id.btnPrivacy).setOnClickListener {
             Fx.press(this, "info")
-            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://blind-indian-tech-support.web.app/privacy.html")))
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://blind-indian-tech-support.web.app/privacy")))
         }
         findViewById<Button>(R.id.btnTrain).setOnClickListener {
             Fx.press(this, "ai")
@@ -360,6 +360,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        WhatsNew.maybeShow(this)
         if (::menu.isInitialized) refreshIdentity()
         Invites.start(this)
     }
