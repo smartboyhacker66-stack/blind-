@@ -269,7 +269,6 @@ class OnlineActivity : AppCompatActivity() {
             val tgEdit = addEdit(p, L.tr("आपका Telegram यूज़रनेम", "Your Telegram username"), InputType.TYPE_CLASS_TEXT, 33)
             addBtn(p, L.tr("Telegram यूज़रनेम सहेजें", "Save Telegram username")) {
                 val tg = tgEdit.text.toString().trim().removePrefix("@")
-                if (tg.length < 5) { toast(L.tr("सही Telegram यूज़रनेम लिखिए.", "Enter a valid Telegram username.")); return@addBtn }
                 Net.bg({ Net.call("POST", "/api/me/telegram", JSONObject().put("telegramUsername", tg)) }, { r ->
                     if (!destroyed) toast(if (r.ok) L.tr("Telegram यूज़रनेम सहेज लिया.", "Telegram username saved.") else authError(r))
                 })
@@ -461,8 +460,7 @@ class OnlineActivity : AppCompatActivity() {
             val name = id
             if (name.length < 3) { toast(L.tr("नाम कम से कम तीन अक्षर का लिखिए.", "Type a name of at least three characters.")); return }
             val tg = findViewById<EditText>(R.id.etTg).text.toString().trim().removePrefix("@")
-            if (tg.length < 5) { toast(L.tr("अपना Telegram यूज़रनेम लिखिए. पासवर्ड वापस लाने का कोड उसी पर आएगा.", "Type your Telegram username. The password recovery code will be sent there.")); return }
-            body.put("name", name).put("telegramUsername", tg)
+            body.put("name", name); if (tg.length >= 5) body.put("telegramUsername", tg)
             val birth = findViewById<EditText>(R.id.etBirth).text.toString().trim()
             if (birth.isEmpty()) { toast(L.tr("जन्म का साल डालिए.", "Enter your birth year.")); return }
             body.put("birthYear", birth.toIntOrNull() ?: 0)

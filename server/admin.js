@@ -319,6 +319,15 @@ async function handleUpdate(u) {
       return void (await out(chat, on ? `${rec.name} को रोक दिया गया.` : `${rec.name} को वापस खोल दिया गया.`));
     }
 
+      const apv = /^\/approve\s+(\S+)\s*$/.exec(text);
+      if (apv && ctl && typeof ctl.onApproval === 'function') {
+        const id = await toId(apv[1]);
+        if (!auth.isOurId(id)) return void (await out(chat, 'यह आईडी नहीं मिला.'));
+        await store.updateUser(id, { approvalPending: false });
+        ctl.onApproval(id);
+        await store.pushInbox(id, 'आपका खाता मंज़ूर हो गया. अब आप खेल सकते हैं.');
+        return void (await out(chat, 'खाता मंज़ूर कर दिया गया.'));
+      }
       const vcmd = /^\/vehicle\s+(\S+)\s+(\d{1,6})\s*$/.exec(text);
     if (vcmd) {
       const cfg = JSON.parse((await store.getSetting('vehicleConfig')) || '{}');

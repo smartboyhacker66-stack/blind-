@@ -118,6 +118,7 @@ function createApp(store, hub, opts = {}) {
   const chatRooms = new Map();
   let chatSeq = 0;
   ctl.onConsent = (id, status) => { const u = users.get(id); if (u) u.consent = status; };
+  ctl.onApproval = (id) => { const u = users.get(id); if (u) u.pending = false; };
   const DAY = 86400000;
   const pinResetCodes = new Map();
   const payFails = new Map();
@@ -179,7 +180,7 @@ function createApp(store, hub, opts = {}) {
       if (!rec) return null;
       if (rec.banned && !rec.permaBanned && rec.suspendedUntil && rec.suspendedUntil <= Date.now()) { rec.banned = false; store.updateUser(rec.id, { banned: false, suspendedAt: 0, suspendedUntil: 0, suspendReason: '' }); }
       if (rec.banned) banned.add(rec.id);
-      u = { id: rec.id, name: rec.name, minor: !!rec.minor, consent: rec.consent || 'na' };
+      u = { id: rec.id, name: rec.name, minor: !!rec.minor, consent: rec.consent || 'na', pending: !!rec.approvalPending };
       users.set(u.id, u);
     }
     if (banned.has(u.id)) return null;
@@ -277,11 +278,12 @@ function createApp(store, hub, opts = {}) {
       if (!name) return send(res, 400, { error: 'bad_name' });
       if (!auth.validatePassword(body.password)) return send(res, 400, { error: 'bad_password' });
       const tgUsername = normTg(body.telegramUsername);
-      if (!tgUsername) return send(res, 400, { error: 'bad_telegram' });
+      const needApproval = !tgUsername;
       const birthYear = Number(body.birthYear) || 0;
       const guardian = String(body.guardian || '').trim().slice(0, 40);
       const nowYear = new Date().getFullYear();
-      if (birthYear && (birthYear < nowYear - 120 || birthYear > nowYear)) return send(res, 400, { error: 'bad_birth' });
+      if (!birthYear || birthYear < nowYear - 120 || birthYear > nowYear) return send(res, 400, { error: 'bad_birth' });
+      if (nowYear - birthYear < 13) return send(res, 403, { error: 'too_young' });
       const minor = birthYear > 0 && (nowYear - birthYear) < 13;
       if (minor && guardian.length < 3) return send(res, 400, { error: 'guardian_needed' });
       if (reservedName(name)) return send(res, 403, { error: 'reserved_name' });
@@ -295,9 +297,9 @@ function createApp(store, hub, opts = {}) {
       if (!id) return send(res, 500, { error: 'try_again' });
       const { salt, hash } = auth.hashPassword(body.password);
       await store.putUser({ id, name, salt, hash, createdAt: Date.now(), wins: 0, losses: 0, balance: START_BALANCE,
-        birthYear, minor, guardian: minor ? guardian : '', nameLower, consent: minor ? 'none' : 'na', tgUsername });
+        birthYear, minor, guardian: minor ? guardian : '', nameLower, consent: minor ? 'none' : 'na', tgUsername, approvalPending: needApproval });
       const token = await newSession(id);
-      users.set(id, { id, name, minor, consent: minor ? 'none' : 'na' });
+      users.set(id, { id, name, minor, consent: minor ? 'none' : 'na', pending: needApproval });
       if (admin) admin.notifyAdmin(`नया खाता बना: ${name}`);
       return send(res, 200, { id, name, token, wins: 0, losses: 0, level: 1, minor, consent: minor ? 'none' : 'na' });
     }
@@ -322,7 +324,7 @@ function createApp(store, hub, opts = {}) {
       if (rec.banned) return send(res, 403, { error: 'banned' });
       failures.delete(id);
       const token = await newSession(id);
-      users.set(id, { id, name: rec.name, minor: !!rec.minor, consent: rec.consent || 'na' });
+      users.set(id, { id, name: rec.name, minor: !!rec.minor, consent: rec.consent || 'na', pending: !!rec.approvalPending });
       return send(res, 200, { id, name: rec.name, token, wins: rec.wins || 0, losses: rec.losses || 0, level: levelOf(rec.wins), minor: !!rec.minor, consent: rec.consent || 'na', needTelegram: !rec.tgUsername });
     }
 
@@ -360,6 +362,7 @@ function createApp(store, hub, opts = {}) {
     hub.touch(user.id);
 
     const gated = path.startsWith('/api/rooms') || path === '/api/shoot' || path === '/api/state' || path.startsWith('/api/race') || path.startsWith('/api/world') || path.startsWith('/api/voice');
+    if (gated && user.pending) return send(res, 403, { error: 'approval_needed' });
     if (gated && user.minor && user.consent === 'none') return send(res, 403, { error: 'consent_needed' });
 
     const reply = (r) => {
