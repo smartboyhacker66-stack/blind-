@@ -329,7 +329,7 @@ function createApp(store, hub, opts = {}) {
     }
 
     const verifyGoogleToken = async (idToken) => {
-      const clientId = process.env.GOOGLE_CLIENT_ID || '';
+      const clientId = process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_WEB_CLIENT_ID || '';
       if (!clientId || !idToken || idToken.length > 4096) return null;
       try {
         const g = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken));
@@ -388,7 +388,7 @@ function createApp(store, hub, opts = {}) {
     }
     if (path === '/api/google/login' && req.method === 'POST') {
       if (limited(ip + ':glogin', 20, 600000)) return send(res, 429, { error: 'too_many' });
-      const clientId = process.env.GOOGLE_CLIENT_ID || '';
+      const clientId = process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_WEB_CLIENT_ID || '';
       if (!clientId) return send(res, 503, { error: 'google_not_configured' });
       const idToken = String(body.idToken || '');
       if (!idToken || idToken.length > 4096) return send(res, 400, { error: 'bad_token' });
