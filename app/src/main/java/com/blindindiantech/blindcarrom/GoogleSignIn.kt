@@ -16,7 +16,7 @@ object GoogleSignIn {
     private const val WEB_CLIENT_ID = "66236014649-68k5vloesk80uai5vhj8pc79bkc5uol9.apps.googleusercontent.com"
 
     /** Calls onDone with the Google ID token, or with "" when cancelled or failed. */
-    fun start(act: Activity, onDone: (String) -> Unit) {
+    fun start(act: Activity, onDone: (String, String) -> Unit) {
         val option = GetGoogleIdOption.Builder()
             .setFilterByAuthorizedAccounts(false)
             .setServerClientId(WEB_CLIENT_ID)
@@ -27,10 +27,10 @@ object GoogleSignIn {
                 override fun onResult(result: GetCredentialResponse) {
                     val cred = result.credential
                     if (cred is CustomCredential && cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                        onDone(GoogleIdTokenCredential.createFrom(cred.data).idToken)
-                    } else onDone("")
+                        try { onDone(GoogleIdTokenCredential.createFrom(cred.data).idToken, "") } catch (ex: Exception) { onDone("", "Parse: " + ex.javaClass.simpleName) }
+                    } else onDone("", "Unexpected credential type: " + cred.type)
                 }
-                override fun onError(e: GetCredentialException) { onDone("") }
+                override fun onError(e: GetCredentialException) { onDone("", e.javaClass.simpleName + ": " + (e.message ?: "")) }
             })
     }
 }

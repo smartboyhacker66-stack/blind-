@@ -115,6 +115,7 @@ class BusActivity : AppCompatActivity() {
         super.onPause()
         running = false
         handler.removeCallbacks(loop)
+        if (busLoop != 0) { Sfx.stop(busLoop); busLoop = 0 }
     }
 
     private fun say(s: String, flush: Boolean = true) {
