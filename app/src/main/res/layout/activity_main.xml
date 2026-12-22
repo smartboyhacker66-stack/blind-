@@ -72,6 +72,14 @@
                 android:textSize="20sp" />
 
             <Button
+                android:id="@+id/btnGoogle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="64dp"
+                android:text="Sign in with Google"
+                android:textSize="18sp" />
+
+            <Button
                 android:id="@+id/btnMore"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
