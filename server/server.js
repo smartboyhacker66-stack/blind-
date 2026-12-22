@@ -287,7 +287,7 @@ function createApp(store, hub, opts = {}) {
       if (!name) return send(res, 400, { error: 'bad_name' });
       if (!auth.validatePassword(body.password)) return send(res, 400, { error: 'bad_password' });
       const tgUsername = normTg(body.telegramUsername);
-      const needApproval = !tgUsername;
+      const needApproval = false; // admin approval removed
       const birthYear = Number(body.birthYear) || 0;
       const guardian = String(body.guardian || '').trim().slice(0, 40);
       const nowYear = new Date().getFullYear();
@@ -452,7 +452,6 @@ function createApp(store, hub, opts = {}) {
     if (path === '/api/me' && req.method === 'GET') return send(res, 200, { ok: true, id: user.id, name: user.name });
 
     const gated = path.startsWith('/api/rooms') || path === '/api/shoot' || path === '/api/state' || path.startsWith('/api/race') || path.startsWith('/api/world') || path.startsWith('/api/voice');
-    if (gated && user.pending) return send(res, 403, { error: 'approval_needed' });
     if (gated && user.minor && user.consent === 'none') return send(res, 403, { error: 'consent_needed' });
 
     const reply = (r) => {
