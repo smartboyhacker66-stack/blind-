@@ -42,6 +42,16 @@ class MainActivity : AppCompatActivity() {
 
         Sfx.init(this)
         Net.init(this)
+        val prefs = getSharedPreferences("blindcarrom", MODE_PRIVATE)
+        if (prefs.getBoolean("banned_cached", false)) { showBanScreen(); return }
+        if (Net.token != null) Net.bg({ Net.call("GET", "/api/me") }) { r ->
+            if (r.code == 403 && r.json?.optString("error") == "banned") {
+                prefs.edit().putBoolean("banned_cached", true).apply()
+                showBanScreen()
+            } else if (r.ok) {
+                prefs.edit().putBoolean("banned_cached", false).apply()
+            }
+        }
         findViewById<Button>(R.id.btnBus).text = L.tr("लक्ज़री बस: मुंबई से दिल्ली", "Luxury Bus: Mumbai to Delhi")
         findViewById<Button>(R.id.btnBus).setOnClickListener {
             Fx.press(this, "start")
@@ -356,6 +366,16 @@ class MainActivity : AppCompatActivity() {
         tv.text = if (Net.token != null && Net.myName.isNotEmpty())
             L.tr("${Net.myName}, लेवल ${Net.level}", "${Net.myName}, level ${Net.level}")
         else L.tr("मेहमान. ऑनलाइन खेलने के लिए लॉगिन कीजिए.", "Guest. Sign in to play online.")
+    }
+
+    private fun showBanScreen() {
+        if (isFinishing) return
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Account blocked")
+            .setMessage("You have been banned from Blind Hub. You cannot use the app until you are unblocked. To appeal, email Bits.headquarter505@gmail.com.")
+            .setCancelable(false)
+            .setPositiveButton("OK") { _, _ -> finishAffinity() }
+            .show()
     }
 
     override fun onResume() {

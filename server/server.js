@@ -183,7 +183,7 @@ function createApp(store, hub, opts = {}) {
       u = { id: rec.id, name: rec.name, minor: !!rec.minor, consent: rec.consent || 'na', pending: !!rec.approvalPending };
       users.set(u.id, u);
     }
-    if (banned.has(u.id)) return null;
+    if (banned.has(u.id)) return { banned: true };
     return { user: u, key };
   }
 
@@ -213,6 +213,7 @@ function createApp(store, hub, opts = {}) {
 
   const errStatus = { not_found: 404, already_in_room: 409, room_full: 409, own_room: 409, not_waiting: 409,
     not_playing: 409, not_your_turn: 409, too_soon: 429, bad_shot: 400, banned: 403 };
+  const BAN_BODY = { error: 'banned', message: 'You have been banned from Blind Hub. To get unblocked, send an appeal email to Bits.headquarter505@gmail.com.' };
 
   async function handle(req, res) {
     const url = new URL(req.url, 'http://x');
@@ -321,7 +322,7 @@ function createApp(store, hub, opts = {}) {
         if (n >= 5) failures.set(id, { n: 0, until: Date.now() + 5 * 60000 });
         return send(res, 401, { error: 'bad_login' });
       }
-      if (rec.banned) return send(res, 403, { error: 'banned' });
+      if (rec.banned) return send(res, 403, BAN_BODY);
       failures.delete(id);
       const token = await newSession(id);
       users.set(id, { id, name: rec.name, minor: !!rec.minor, consent: rec.consent || 'na', pending: !!rec.approvalPending });
@@ -401,7 +402,7 @@ function createApp(store, hub, opts = {}) {
       if (!info || info.aud !== clientId || !issOk || String(info.email_verified) !== 'true' || !info.sub) return send(res, 401, { error: 'bad_google_token' });
       const rec = await store.getUserByGoogleSub(String(info.sub));
       if (!rec) return send(res, 404, { error: 'google_not_linked' });
-      if (rec.banned) return send(res, 403, { error: 'banned' });
+      if (rec.banned) return send(res, 403, BAN_BODY);
       const token = await newSession(rec.id);
       users.set(rec.id, { id: rec.id, name: rec.name, minor: !!rec.minor, consent: rec.consent || 'na', pending: !!rec.approvalPending });
       return send(res, 200, { id: rec.id, name: rec.name, token, wins: rec.wins || 0, losses: rec.losses || 0, level: levelOf(rec.wins), minor: !!rec.minor, consent: rec.consent || 'na', needTelegram: !rec.tgUsername });
@@ -435,9 +436,11 @@ function createApp(store, hub, opts = {}) {
 
     // आगे के सारे रास्तों में लॉगिन ज़रूरी
     const a = await userFromToken(req);
+    if (a && a.banned) return send(res, 403, BAN_BODY);
     if (!a) return send(res, 401, { error: 'unauthorized' });
     const user = a.user;
     hub.touch(user.id);
+    if (path === '/api/me' && req.method === 'GET') return send(res, 200, { ok: true, id: user.id, name: user.name });
 
     const gated = path.startsWith('/api/rooms') || path === '/api/shoot' || path === '/api/state' || path.startsWith('/api/race') || path.startsWith('/api/world') || path.startsWith('/api/voice');
     if (gated && user.pending) return send(res, 403, { error: 'approval_needed' });
@@ -679,7 +682,7 @@ function createApp(store, hub, opts = {}) {
     // ---------- मैच/लॉबी चैट: spam रोक (Golden Pass 10 सेकंड, मुफ़्त 60 सेकंड) और ऑडिट लॉग ----------
     if (path === '/api/chat/send' && req.method === 'POST') {
       const rec = await store.getUser(user.id);
-      if (rec && rec.banned) return send(res, 403, { error: 'banned' });
+      if (rec && rec.banned) return send(res, 403, BAN_BODY);
       const room = String(body.room || 'lobby').replace(/[^\w-]/g, '').slice(0, 40) || 'lobby';
       const text = String(body.text || '').replace(/\s+/g, ' ').trim().slice(0, 200);
       if (!text) return send(res, 400, { error: 'empty' });
