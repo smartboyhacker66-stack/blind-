@@ -274,6 +274,7 @@ function createApp(store, hub, opts = {}) {
     }
 
     if (path === '/api/register' && req.method === 'POST') {
+      if (body.acceptedPolicy !== true) return send(res, 400, { error: 'policy_not_accepted' });
       if (limited(ip + ':reg', 20, 3600000)) return send(res, 429, { error: 'too_many' });
       const name = auth.validateName(body.name);
       if (!name) return send(res, 400, { error: 'bad_name' });
@@ -343,6 +344,7 @@ function createApp(store, hub, opts = {}) {
     };
 
     if (path === '/api/google/register' && req.method === 'POST') {
+      if (body.acceptedPolicy !== true) return send(res, 400, { error: 'policy_not_accepted' });
       if (limited(ip + ':gReg', 10, 3600000)) return send(res, 429, { error: 'too_many' });
       const info = await verifyGoogleToken(String(body.idToken || ''));
       if (!info) return send(res, 401, { error: 'bad_google_token' });

@@ -113,6 +113,20 @@
             android:layout_height="wrap_content"
             android:textSize="16sp" />
 
+        <TextView
+            android:id="@+id/tvAgreeText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:autoLink="web"
+            android:textSize="16sp" />
+        <CheckBox
+            android:id="@+id/cbAgree"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="56dp"
+            android:text="I have read and agree to the Privacy Policy and Terms and Conditions."
+            android:textSize="16sp" />
+
         <Button
             android:id="@+id/btnLogin"
             android:layout_width="match_parent"
