@@ -72,6 +72,7 @@ class OnlineActivity : AppCompatActivity() {
         findViewById<View>(R.id.etTg).visibility = View.VISIBLE
         findViewById<View>(R.id.etBirth).visibility = View.VISIBLE
         findViewById<View>(R.id.etGuardian).visibility = View.VISIBLE
+        findViewById<TextView>(R.id.tvAgreeText).text = "By creating an account, you agree to the Terms and Conditions and Privacy Policy.\nTerms and Conditions: https://blind-indian-tech-support.web.app/terms\nPrivacy Policy: https://blind-indian-tech-support.web.app/privacy"
         findViewById<EditText>(R.id.etId).hint = L.tr("यूज़रनेम", "Username")
         b(R.id.btnForgot).setOnClickListener { Fx.press(this, "info"); show("forgot", forgotTitleId) }
         b(R.id.btnLinkTg).setOnClickListener { Fx.press(this, "info"); show("link", linkTitleId) }
@@ -465,6 +466,8 @@ class OnlineActivity : AppCompatActivity() {
             if (birth.isEmpty()) { toast(L.tr("जन्म का साल डालिए.", "Enter your birth year.")); return }
             body.put("birthYear", birth.toIntOrNull() ?: 0)
             body.put("guardian", findViewById<EditText>(R.id.etGuardian).text.toString().trim())
+            if (!findViewById<android.widget.CheckBox>(R.id.cbAgree).isChecked) { toast("Please tick the box to agree to the Privacy Policy and Terms and Conditions."); return }
+            body.put("acceptedPolicy", true)
         } else {
             if (id.isEmpty()) { toast(L.tr("अपना यूज़रनेम डालिए.", "Type your username.")); return }
             body.put("id", id)
