@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Join Room | Blind Hub</title>
+<style>
+:root{--ink:#14202b;--muted:#5b6672;--line:#dfe4ea;--accent:#0a4d8c;--bg:#ffffff;--panel:#f6f8fa}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#e8eef4;--muted:#9aa6b2;--line:#2a3440;--accent:#7fb8ec;--bg:#0e141a;--panel:#151d26}}
+:root[data-theme="dark"]{--ink:#e8eef4;--muted:#9aa6b2;--line:#2a3440;--accent:#7fb8ec;--bg:#0e141a;--panel:#151d26}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",Roboto,Arial,sans-serif;line-height:1.6}
+header{background:var(--accent);color:#fff;padding:16px}
+header p{margin:0;font-weight:600}
+main{max-width:560px;margin:0 auto;padding:24px 16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:20px}
+h1{font-size:1.4em;margin:0 0 .4em}
+.code{font-size:1.6em;font-weight:700;letter-spacing:3px;color:var(--accent)}
+a.btn{display:inline-block;margin-top:14px;background:var(--accent);color:#fff;padding:12px 18px;border-radius:6px;text-decoration:none;font-weight:600}
+.muted{color:var(--muted);font-size:.92em}
+</style>
+</head>
+<body>
+<header><p>Blind Hub</p></header>
+<main>
+<div class="card" id="box">
+<h1>Room join ho raha hai…</h1>
+<p id="msg" class="muted">Agar app apne aap nahin khulti, to neeche diye button se khole.</p>
+<p>Room code: <span class="code" id="code">-</span></p>
+<a class="btn" id="open" href="#">App mein kholen</a>
+<p class="muted">App install nahin hai to pehle Blind Hub install karein, phir yahi link dobara khole.</p>
+</div>
+</main>
+<footer style="text-align:center;padding:16px;color:#5b6672;font-size:.88em">Copyright &copy; 2026 onwards, Blind Indian Tech Support Team. All rights reserved.</footer>
+<script>
+(function () {
+  var p = new URLSearchParams(location.search);
+  var game = (p.get('game') || '').toLowerCase();
+  var code = (p.get('code') || '').toUpperCase();
+  var okGame = /^[a-z]{1,20}$/.test(game);
+  var okCode = /^[A-Z0-9]{4,12}$/.test(code);
+  var box = document.getElementById('box');
+  if (!okGame || !okCode) {
+    box.innerHTML = '<h1>Link sahi nahin hai</h1><p class="muted">Room link adhoora ya galat hai. Room ke maalik se naya link maangein.</p>';
+    return;
+  }
+  var deep = 'blindhub://join?game=' + encodeURIComponent(game) + '&code=' + encodeURIComponent(code);
+  document.getElementById('code').textContent = code;
+  document.getElementById('open').setAttribute('href', deep);
+  setTimeout(function () { location.href = deep; }, 300);
+})();
+</script>
+</body>
+</html>
