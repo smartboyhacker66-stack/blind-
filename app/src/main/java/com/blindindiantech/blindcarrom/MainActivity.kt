@@ -17,6 +17,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
 
@@ -106,6 +107,7 @@ class MainActivity : AppCompatActivity() {
             showPanel(menu, R.id.titleMenu)
         }
         refreshSettings()
+        findViewById<Button>(R.id.btnGoogle).setOnClickListener { Fx.press(this, "start"); googleLogin() }
         findViewById<Button>(R.id.btnOnline).setOnClickListener {
             Fx.press(this, "local")
             val i = Intent(this, OnlineActivity::class.java)
@@ -363,9 +365,33 @@ class MainActivity : AppCompatActivity() {
     // ---------- पहचान की पंक्ति ----------
     private fun refreshIdentity() {
         val tv = findViewById<TextView>(R.id.tvIdentity)
+        findViewById<Button>(R.id.btnGoogle).visibility = if (Net.token == null) View.VISIBLE else View.GONE
         tv.text = if (Net.token != null && Net.myName.isNotEmpty())
             L.tr("${Net.myName}, लेवल ${Net.level}", "${Net.myName}, level ${Net.level}")
         else L.tr("मेहमान. ऑनलाइन खेलने के लिए लॉगिन कीजिए.", "Guest. Sign in to play online.")
+    }
+
+    private fun googleLogin() {
+        GoogleSignIn.start(this) { idToken ->
+            if (idToken.isEmpty()) { android.widget.Toast.makeText(this, "Google sign-in cancelled.", android.widget.Toast.LENGTH_SHORT).show(); return@start }
+            Net.bg({ Net.call("POST", "/api/google/login", JSONObject().put("idToken", idToken), 60000) }) { r ->
+                val j = r.json
+                when {
+                    r.ok && j != null -> {
+                        Net.saveSession(this, j.optString("id"), j.optString("name"), j.optString("token"), j.optInt("level", 1))
+                        getSharedPreferences("blindcarrom", MODE_PRIVATE).edit().putBoolean("banned_cached", false).apply()
+                        refreshIdentity()
+                        android.widget.Toast.makeText(this, "Signed in.", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    j?.optString("error") == "banned" -> showBanScreen()
+                    j?.optString("error") == "google_not_linked" -> {
+                        android.widget.Toast.makeText(this, "This Google account is not linked yet. Please sign up in Online Play first.", android.widget.Toast.LENGTH_LONG).show()
+                        startActivity(Intent(this, OnlineActivity::class.java))
+                    }
+                    else -> android.widget.Toast.makeText(this, "Google sign-in failed. Please try again.", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     private fun showBanScreen() {
