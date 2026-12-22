@@ -193,6 +193,10 @@ private fun say(text: String, flush: Boolean = true) {
         r.error == "vehicle_damaged" -> L.tr("यह गाड़ी बिगड़ी है. वर्कशॉप में मरम्मत कराइए.", "This vehicle is damaged. Repair it in the workshop.")
         r.error == "full" -> L.tr("यह कमरा भर चुका है.", "That room is full.")
         r.error == "not_found" -> L.tr("यह कमरा नहीं मिला या रेस शुरू हो चुकी है.", "That room was not found or the race has started.")
+        r.error == "approval_needed" -> "Your account is waiting for admin approval. Please try again after it is approved."
+        r.error == "suspended" -> "Your account is suspended. The time left is shown on the start screen."
+        r.error == "banned" -> "Your account is banned. To appeal, email Bits.headquarter505@gmail.com."
+        r.error == "unauthorized" -> "Your sign-in has expired. Please sign in again."
         else -> L.tr("कुछ गड़बड़ हुई. दोबारा कोशिश कीजिए.", "Something went wrong. Please try again.")
     }
 
