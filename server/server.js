@@ -328,6 +328,26 @@ function createApp(store, hub, opts = {}) {
       return send(res, 200, { id, name: rec.name, token, wins: rec.wins || 0, losses: rec.losses || 0, level: levelOf(rec.wins), minor: !!rec.minor, consent: rec.consent || 'na', needTelegram: !rec.tgUsername });
     }
 
+    if (path === '/api/google/login' && req.method === 'POST') {
+      if (limited(ip + ':glogin', 20, 600000)) return send(res, 429, { error: 'too_many' });
+      const clientId = process.env.GOOGLE_CLIENT_ID || '';
+      if (!clientId) return send(res, 503, { error: 'google_not_configured' });
+      const idToken = String(body.idToken || '');
+      if (!idToken || idToken.length > 4096) return send(res, 400, { error: 'bad_token' });
+      let info = null;
+      try {
+        const g = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken));
+        if (g.ok) info = await g.json();
+      } catch (e) { info = null; }
+      const issOk = info && (info.iss === 'accounts.google.com' || info.iss === 'https://accounts.google.com');
+      if (!info || info.aud !== clientId || !issOk || String(info.email_verified) !== 'true' || !info.sub) return send(res, 401, { error: 'bad_google_token' });
+      const rec = await store.getUserByGoogleSub(String(info.sub));
+      if (!rec) return send(res, 404, { error: 'google_not_linked' });
+      if (rec.banned) return send(res, 403, { error: 'banned' });
+      const token = await newSession(rec.id);
+      users.set(rec.id, { id: rec.id, name: rec.name, minor: !!rec.minor, consent: rec.consent || 'na', pending: !!rec.approvalPending });
+      return send(res, 200, { id: rec.id, name: rec.name, token, wins: rec.wins || 0, losses: rec.losses || 0, level: levelOf(rec.wins), minor: !!rec.minor, consent: rec.consent || 'na', needTelegram: !rec.tgUsername });
+    }
     if (path === '/api/password/forgot' && req.method === 'POST') {
       if (limited(ip + ':forgot', 10, 3600000)) return send(res, 429, { error: 'too_many' });
       const rec = await store.getUserByName(auth.nameKey(body.username || ''));
