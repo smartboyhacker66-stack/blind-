@@ -328,6 +328,84 @@ function createApp(store, hub, opts = {}) {
       return send(res, 200, { id, name: rec.name, token, wins: rec.wins || 0, losses: rec.losses || 0, level: levelOf(rec.wins), minor: !!rec.minor, consent: rec.consent || 'na', needTelegram: !rec.tgUsername });
     }
 
+    const verifyGoogleToken = async (idToken) => {
+      const clientId = process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_WEB_CLIENT_ID || '';
+      if (!clientId || !idToken || idToken.length > 4096) return null;
+      try {
+        const g = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken));
+        if (!g.ok) return null;
+        const info = await g.json();
+        const issOk = info.iss === 'accounts.google.com' || info.iss === 'https://accounts.google.com';
+        if (info.aud !== clientId || !issOk || String(info.email_verified) !== 'true' || !info.sub) return null;
+        return info;
+      } catch (e) { return null; }
+    };
+
+    if (path === '/api/google/register' && req.method === 'POST') {
+      if (limited(ip + ':gReg', 10, 3600000)) return send(res, 429, { error: 'too_many' });
+      const info = await verifyGoogleToken(String(body.idToken || ''));
+      if (!info) return send(res, 401, { error: 'bad_google_token' });
+      if (await store.getUserByGoogleSub(String(info.sub))) return send(res, 409, { error: 'google_already_linked' });
+      const name = auth.validateName(body.name);
+      if (!name) return send(res, 400, { error: 'bad_name' });
+      if (reservedName(name)) return send(res, 403, { error: 'reserved_name' });
+      const nameLower = auth.nameKey(name);
+      if (await store.getUserByName(nameLower)) return send(res, 409, { error: 'name_taken' });
+      const nowYear = new Date().getFullYear();
+      const birthYear = Math.floor(Number(body.birthYear) || 0);
+      if (!birthYear || birthYear < nowYear - 120 || birthYear > nowYear) return send(res, 400, { error: 'bad_birth' });
+      if (nowYear - birthYear < 13) return send(res, 403, { error: 'too_young' });
+      const minor = nowYear - birthYear < 18;
+      let id;
+      for (let i = 0; i < 5; i++) {
+        const cand = auth.genId();
+        if (!(await store.getUser(cand))) { id = cand; break; }
+      }
+      if (!id) return send(res, 500, { error: 'try_again' });
+      const tgUsername = normTg(body.telegramUsername);
+      const consent = minor ? 'none' : 'na';
+      await store.putUser({ id, name, nameLower, createdAt: Date.now(), wins: 0, losses: 0, balance: START_BALANCE, birthYear, minor, guardian: '', consent, tgUsername, googleSub: String(info.sub), approvalPending: !tgUsername });
+      const token = await newSession(id);
+      users.set(id, { id, name, minor, consent, pending: !tgUsername });
+      return send(res, 200, { id, name, token, wins: 0, losses: 0, level: levelOf(0), minor, consent, needTelegram: !tgUsername });
+    }
+
+    if (path === '/api/google/link' && req.method === 'POST') {
+      if (limited(ip + ':gLink', 10, 600000)) return send(res, 429, { error: 'too_many' });
+      let id = auth.normaliseId(body.id);
+      if (!auth.isOurId(id) && body.username) {
+        const byName = await store.getUserByName(auth.nameKey(body.username));
+        if (byName) id = byName.id;
+      }
+      const rec = auth.isOurId(id) ? await store.getUser(id) : null;
+      if (!rec || !rec.hash || !auth.verifyPassword(body.password, rec.salt, rec.hash)) return send(res, 401, { error: 'bad_login' });
+      const info = await verifyGoogleToken(String(body.idToken || ''));
+      if (!info) return send(res, 401, { error: 'bad_google_token' });
+      const other = await store.getUserByGoogleSub(String(info.sub));
+      if (other && other.id !== rec.id) return send(res, 409, { error: 'google_already_linked' });
+      await store.updateUser(rec.id, { googleSub: String(info.sub) });
+      return send(res, 200, { ok: true });
+    }
+    if (path === '/api/google/login' && req.method === 'POST') {
+      if (limited(ip + ':glogin', 20, 600000)) return send(res, 429, { error: 'too_many' });
+      const clientId = process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_WEB_CLIENT_ID || '';
+      if (!clientId) return send(res, 503, { error: 'google_not_configured' });
+      const idToken = String(body.idToken || '');
+      if (!idToken || idToken.length > 4096) return send(res, 400, { error: 'bad_token' });
+      let info = null;
+      try {
+        const g = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken));
+        if (g.ok) info = await g.json();
+      } catch (e) { info = null; }
+      const issOk = info && (info.iss === 'accounts.google.com' || info.iss === 'https://accounts.google.com');
+      if (!info || info.aud !== clientId || !issOk || String(info.email_verified) !== 'true' || !info.sub) return send(res, 401, { error: 'bad_google_token' });
+      const rec = await store.getUserByGoogleSub(String(info.sub));
+      if (!rec) return send(res, 404, { error: 'google_not_linked' });
+      if (rec.banned) return send(res, 403, { error: 'banned' });
+      const token = await newSession(rec.id);
+      users.set(rec.id, { id: rec.id, name: rec.name, minor: !!rec.minor, consent: rec.consent || 'na', pending: !!rec.approvalPending });
+      return send(res, 200, { id: rec.id, name: rec.name, token, wins: rec.wins || 0, losses: rec.losses || 0, level: levelOf(rec.wins), minor: !!rec.minor, consent: rec.consent || 'na', needTelegram: !rec.tgUsername });
+    }
     if (path === '/api/password/forgot' && req.method === 'POST') {
       if (limited(ip + ':forgot', 10, 3600000)) return send(res, 429, { error: 'too_many' });
       const rec = await store.getUserByName(auth.nameKey(body.username || ''));

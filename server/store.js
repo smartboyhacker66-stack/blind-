@@ -32,6 +32,7 @@ class MemoryStore {
   async listUsers(limit = 100) { return Array.from(this.users.values()).slice(0, limit).map((u) => ({ ...u })); }
   async getVerifiedBySquash(sq) { for (const u of this.users.values()) if (u.nameVerified && u.nameSquash === sq) return { ...u }; return null; }
   async getUserByPaymentId(pid) { for (const u of this.users.values()) if (u.paymentId === pid) return { ...u }; return null; }
+  async getUserByGoogleSub(sub) { for (const u of this.users.values()) if (u.googleSub === sub) return { ...u }; return null; }
   async deleteSessionsOf(id) { for (const [k, v] of Array.from(this.sessions.entries())) if (v.id === id) this.sessions.delete(k); }
   async pushInbox(id, text) {
     const u = this.users.get(id); if (!u) return false;
@@ -111,6 +112,10 @@ class FirestoreStore {
   async listUsers(limit = 100) {
     const q = await this.db.collection('users').limit(limit).get();
     return q.docs.map((d) => d.data());
+  }
+  async getUserByGoogleSub(sub) {
+    const q = await this.db.collection('users').where('googleSub', '==', sub).limit(1).get();
+    return q.empty ? null : q.docs[0].data();
   }
   async getUserByName(lower) {
     const q = await this.db.collection('users').where('nameLower', '==', lower).limit(1).get();
