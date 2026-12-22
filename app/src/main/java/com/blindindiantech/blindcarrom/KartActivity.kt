@@ -194,6 +194,11 @@ class KartActivity : AppCompatActivity() {
         btn(L.tr("वापस", "Back"), "back") { screenMenu() }
     }
 
+    override fun onPause() {
+        super.onPause()
+        stopAll()
+    }
+
     override fun onDestroy() {
         destroyed = true
         stopAll()

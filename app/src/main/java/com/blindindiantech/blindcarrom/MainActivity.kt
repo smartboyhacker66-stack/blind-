@@ -44,13 +44,21 @@ class MainActivity : AppCompatActivity() {
         Sfx.init(this)
         Net.init(this)
         val prefs = getSharedPreferences("blindcarrom", MODE_PRIVATE)
+        val suspUntil = prefs.getLong("suspended_until", 0L)
+        if (suspUntil > System.currentTimeMillis()) { showSuspendScreen(suspUntil, prefs.getString("suspended_reason", "") ?: ""); return }
         if (prefs.getBoolean("banned_cached", false)) { showBanScreen(); return }
         if (Net.token != null) Net.bg({ Net.call("GET", "/api/me") }) { r ->
-            if (r.code == 403 && r.json?.optString("error") == "banned") {
+            val err = r.json?.optString("error") ?: ""
+            if (r.code == 403 && err == "banned") {
                 prefs.edit().putBoolean("banned_cached", true).apply()
                 showBanScreen()
+            } else if (r.code == 403 && err == "suspended") {
+                val until = r.json?.optLong("until") ?: 0L
+                val reason = r.json?.optString("reason") ?: ""
+                prefs.edit().putLong("suspended_until", until).putString("suspended_reason", reason).apply()
+                showSuspendScreen(until, reason)
             } else if (r.ok) {
-                prefs.edit().putBoolean("banned_cached", false).apply()
+                prefs.edit().putBoolean("banned_cached", false).remove("suspended_until").apply()
             }
         }
         findViewById<Button>(R.id.btnBus).text = L.tr("लक्ज़री बस: मुंबई से दिल्ली", "Luxury Bus: Mumbai to Delhi")
@@ -108,6 +116,7 @@ class MainActivity : AppCompatActivity() {
         }
         refreshSettings()
         findViewById<Button>(R.id.btnGoogle).setOnClickListener { Fx.press(this, "start"); googleLogin() }
+        findViewById<Button>(R.id.btnCricket).setOnClickListener { Fx.press(this, "start"); startActivity(Intent(this, CricketActivity::class.java)) }
         findViewById<Button>(R.id.btnOnline).setOnClickListener {
             Fx.press(this, "local")
             val i = Intent(this, OnlineActivity::class.java)
@@ -365,15 +374,19 @@ class MainActivity : AppCompatActivity() {
     // ---------- पहचान की पंक्ति ----------
     private fun refreshIdentity() {
         val tv = findViewById<TextView>(R.id.tvIdentity)
-        findViewById<Button>(R.id.btnGoogle).visibility = if (Net.token == null) View.VISIBLE else View.GONE
+        // Google sign-in is deprecated: button stays hidden.
+        findViewById<Button>(R.id.btnGoogle).visibility = View.GONE
         tv.text = if (Net.token != null && Net.myName.isNotEmpty())
             L.tr("${Net.myName}, लेवल ${Net.level}", "${Net.myName}, level ${Net.level}")
         else L.tr("मेहमान. ऑनलाइन खेलने के लिए लॉगिन कीजिए.", "Guest. Sign in to play online.")
     }
 
     private fun googleLogin() {
-        GoogleSignIn.start(this) { idToken ->
-            if (idToken.isEmpty()) { android.widget.Toast.makeText(this, "Google sign-in cancelled.", android.widget.Toast.LENGTH_SHORT).show(); return@start }
+        GoogleSignIn.start(this) { idToken, err ->
+            if (idToken.isEmpty()) {
+                val msg = if (err.contains("Cancel")) "Google sign-in cancelled." else "Google sign-in error: " + err.take(220)
+                android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show(); return@start
+            }
             Net.bg({ Net.call("POST", "/api/google/login", JSONObject().put("idToken", idToken), 60000) }) { r ->
                 val j = r.json
                 when {
@@ -392,6 +405,37 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun showSuspendScreen(until: Long, reason: String) {
+        if (isFinishing) return
+        val prefs = getSharedPreferences("blindcarrom", MODE_PRIVATE)
+        val dlg = android.app.AlertDialog.Builder(this)
+            .setTitle("Account suspended")
+            .setCancelable(false)
+            .setPositiveButton("OK") { _, _ -> finishAffinity() }
+            .create()
+        dlg.show()
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        val tick = object : Runnable {
+            override fun run() {
+                if (!dlg.isShowing) return
+                val left = until - System.currentTimeMillis()
+                if (left <= 0) {
+                    prefs.edit().remove("suspended_until").apply()
+                    dlg.dismiss()
+                    recreate()
+                    return
+                }
+                val d = left / 86400000L
+                val h = (left / 3600000L) % 24
+                val m = (left / 60000L) % 60
+                val s = (left / 1000L) % 60
+                dlg.setMessage("Time left: ${d}d ${h}h ${m}m ${s}s.\nReason: " + reason.ifEmpty { "Not given" } + "\nTo appeal, email Bits.headquarter505@gmail.com.")
+                handler.postDelayed(this, 1000)
+            }
+        }
+        handler.post(tick)
     }
 
     private fun showBanScreen() {

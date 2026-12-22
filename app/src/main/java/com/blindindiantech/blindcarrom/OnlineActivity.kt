@@ -506,6 +506,11 @@ class OnlineActivity : AppCompatActivity() {
         r.error == "guardian_needed" -> L.tr("13 से कम उम्र के लिए अभिभावक का नाम ज़रूरी है.", "A guardian name is required for users under 13.")
         r.error == "bad_birth" -> L.tr("जन्म का साल सही नहीं लगता.", "The birth year does not look right.")
         r.error == "bad_telegram" -> L.tr("Telegram यूज़रनेम सही नहीं लगता. पाँच या ज़्यादा अक्षर, अंक या _ लिखिए.", "The Telegram username does not look right. Use five or more letters, digits or underscores.")
+        r.error == "approval_needed" -> "Your account is waiting for admin approval. Please try again after it is approved."
+        r.error == "consent_needed" -> "Parent consent is needed before online play."
+        r.error == "policy_not_accepted" -> "Please tick the Privacy Policy and Terms box."
+        r.error == "unauthorized" -> "Your sign-in has expired. Please sign in again."
+        r.error == "suspended" -> "Your account is suspended until " + java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.ENGLISH).format(java.util.Date(r.json?.optLong("until") ?: 0L)) + "."
         r.error == "too_many" -> L.tr("बहुत कोशिशें हुईं. कुछ देर बाद कोशिश कीजिए.", "Too many tries. Please try again later.")
         else -> L.tr("कुछ गड़बड़ हुई. दोबारा कोशिश कीजिए.", "Something went wrong. Please try again.")
     }
@@ -628,7 +633,7 @@ class OnlineActivity : AppCompatActivity() {
             if (!destroyed) {
                 if (r.ok) { enterRoom(); doTick() }
                 else if (r.error == "already_in_room") { doTick() }
-                else toast(L.tr("कमरा नहीं बन पाया. दोबारा कोशिश कीजिए.", "Could not create the room. Please try again."))
+                else toast(if (r.error in setOf("approval_needed", "consent_needed", "banned", "suspended", "unauthorized")) authError(r) else L.tr("कमरा नहीं बन पाया. दोबारा कोशिश कीजिए.", "Could not create the room. Please try again."))
             }
         })
     }
@@ -754,6 +759,7 @@ class OnlineActivity : AppCompatActivity() {
 
     override fun onPause() {
         handler.removeCallbacks(ticker)
+        Sfx.stop(loop)
         super.onPause()
     }
 
