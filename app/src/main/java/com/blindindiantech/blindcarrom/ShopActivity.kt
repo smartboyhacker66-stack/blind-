@@ -40,7 +40,8 @@ class ShopActivity : AppCompatActivity() {
         Triple("veh_bike_sprint", Pair("स्प्रिंट बाइक", "Sprint bike"), Pair("तेज़ पकड़, हल्की. रेस में.", "Quick pickup, light. For races.")),
         Triple("veh_car_sedan", Pair("सेडान कार", "Sedan car"), Pair("संतुलित कार. रेस में.", "Balanced car. For races.")),
         Triple("veh_car_heavy", Pair("भारी कार", "Heavy car"), Pair("धीमी, पर मोड़ और ब्रेक में मज़बूत. रेस में.", "Slower, strong in curves and braking. For races.")),
-        Triple("veh_car_sport", Pair("स्पोर्ट कार", "Sport car"), Pair("सबसे तेज़, पर मोड़ पर फिसलती. रेस में.", "Fastest, but slides in curves. For races."))
+        Triple("veh_car_sport", Pair("स्पोर्ट कार", "Sport car"), Pair("सबसे तेज़, पर मोड़ पर फिसलती. रेस में.", "Fastest, but slides in curves. For races.")),
+        Triple("veh_car_petrol", Pair("VIP कार (400 km/h)", "VIP car (400 km/h)"), Pair("सबसे तेज़ कार, कभी पंचर नहीं. एक्सीलरेशन तुरंत.", "Fastest car, never punctured, instant pickup."))
     )
     private var monthTotal = 0
     private var lastInvoice = ""

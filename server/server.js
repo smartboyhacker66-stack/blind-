@@ -104,7 +104,7 @@ function createApp(store, hub, opts = {}) {
     const hist = [...prev, { item, price, at: Date.now(), invoice }].slice(-100);
     return { invoice, hist };
   }
-  const PART_DEFAULTS = { tire_set: { price: 100, label: 'Tire Set' }, brake_pads: { price: 150, label: 'Brake Pads' }, standard_suspension: { price: 250, label: 'Standard Suspension' }, servicing: { price: 150, label: 'Servicing' }, hp_suspension: { price: 5000, label: 'High-Performance Suspension', vip: true }, titanium_exhaust: { price: 4000, label: 'Titanium Exhaust', vip: true }, alloy_wheel: { price: 3500, label: 'Super Alloy Wheel', vip: true }, nitro_head: { price: 8000, label: 'Turbo Nitro Engine Head', vip: true }, vip_servicing: { price: 2500, label: 'VIP Servicing', vip: true } };
+  const PART_DEFAULTS = { tire_set: { price: 100, label: 'Tire Set' }, brake_pads: { price: 150, label: 'Brake Pads' }, standard_suspension: { price: 250, label: 'Standard Suspension' }, servicing: { price: 150, label: 'Servicing' }, hp_suspension: { price: 5000, label: 'High-Performance Suspension', vip: true }, titanium_exhaust: { price: 4000, label: 'Titanium Exhaust', vip: true }, alloy_wheel: { price: 3500, label: 'Super Alloy Wheel', vip: true }, nitro_head: { price: 8000, label: 'Turbo Nitro Engine Head', vip: true }, vip_servicing: { price: 2500, label: 'VIP Servicing', vip: true }, petrol_servicing: { price: 12500, label: 'Petrol Car Servicing (5x VIP)', vip: true } };
   async function getParts() {
     const cfg = JSON.parse((await store.getSetting('partsConfig')) || '{}'); const out = {};
     for (const [k, v] of Object.entries(PART_DEFAULTS)) out[k] = { ...v, ...(cfg[k] || {}) };
@@ -698,7 +698,7 @@ function createApp(store, hub, opts = {}) {
       const mine = { ...((rec && rec.parts) || {}) };
       const missing = need.filter((x) => !(mine[x] > 0));
       const all = await getParts();
-      const feeId = vehicle === VIP_ID ? 'vip_servicing' : 'servicing';
+      const feeId = vehicle === VIP_ID ? 'vip_servicing' : (vehicle === 'car_petrol' ? 'petrol_servicing' : 'servicing');
       const fee = all[feeId].price;
       // मैकेनिक ख़ुद पुर्ज़े लगाए: quote सिर्फ़ बिल दिखाता है, auto सच में पुर्ज़े जोड़कर कुल रकम काटता है
       if (body.quote === true || body.auto === true) {

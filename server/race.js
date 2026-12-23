@@ -17,7 +17,7 @@ const VEHICLES = {
   car_sport:    { kind: 'car',  vmax: 170, acc: 9,   brake: 14, skid: 20, lpk: 6 },
   car_heavy:    { kind: 'car',  vmax: 125, acc: 5.5, brake: 20, skid: 33, lpk: 7 },
   vip_super_bike: { kind: 'bike', vmax: 200, acc: 11, brake: 18, skid: 30, lpk: 0.05, vip: true },
-  car_petrol:   { kind: 'car', vmax: 400, acc: 9, brake: 20, skid: 60, lpk: 0.12, boostMul: 1.125, noPuncture: true },
+  car_petrol:   { kind: 'car', vmax: 400, acc: 200, brake: 20, skid: 60, lpk: 0.12, boostMul: 1.125, noPuncture: true, engineBlast: true },
 };
 const DEFAULT_VEHICLE = 'bike_nimble';
 const PARTS = ['tire_set', 'brake_pads', 'standard_suspension'];
@@ -250,6 +250,10 @@ class Race {
           if (!owner || owner.finished || owner.left || owner.crashed) p.powerPatch = null;   // मालिक finish/crash हुआ तो असर खत्म
           else if (t >= pp.nextAt) {
             if (pp.mode === 'puncture') { p.punctureUntil = t + PUNCTURE_MS; pp.nextAt = t + PUNCTURE_MS + PUNCTURE_GAP_MS; this._ev(room, 'puncture', pp.owner, { to: p.id }); }
+            else if (VEHICLES[p.vehicle] && VEHICLES[p.vehicle].engineBlast) {
+              if (!p.crashed) { p.crashed = true; p.left = true; p.v = 0; p.destroyed = PARTS.slice(); this._ev(room, 'engine_blast', pp.owner, { to: p.id, parts: PARTS.slice() }); }
+              pp.nextAt = Infinity;
+            }
             else {
               const lost = PARTS.filter((x) => !p.destroyed.includes(x));
               if (lost.length) { p.destroyed = p.destroyed.concat([lost[0]]); pp.nextAt = t + PART_LOSS_MS; this._ev(room, 'part_destroyed', pp.owner, { to: p.id, parts: [lost[0]] }); }
