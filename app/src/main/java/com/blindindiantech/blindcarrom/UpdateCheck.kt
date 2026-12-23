@@ -15,7 +15,7 @@ object UpdateCheck {
     private const val RELEASES_URL = "https://github.com/smartboyhacker66-stack/blind-/releases/latest"
     private var askedThisRun = false
 
-    class Info(val latest: Int, val minOnline: Int, val url: String)
+    class Info(val latest: Int, val minOnline: Int, val url: String, val version: String = "", val readyAt: String = "")
 
     fun currentCode(act: Activity): Int = try {
         act.packageManager.getPackageInfo(act.packageName, 0).versionCode
@@ -26,7 +26,7 @@ object UpdateCheck {
     private fun fetch(): Info? {
         val j: JSONObject = Net.call("GET", "/api/ping", null, 15000).json ?: return null
         val url = j.optString("apkUrl", "").ifBlank { RELEASES_URL }
-        return Info(j.optInt("latestCode", 0), j.optInt("minOnlineCode", 0), url)
+        return Info(j.optInt("latestCode", 0), j.optInt("minOnlineCode", 0), url, j.optString("updateVersion", ""), j.optString("updateReadyAt", ""))
     }
 
     // ऐप खुलते ही चुपचाप जाँचें; नया version हो तो एक बार बताएँ
@@ -77,10 +77,11 @@ object UpdateCheck {
             "नया version उपलब्ध है. डाउनलोड करने के लिए नीचे बटन दबाएँ.",
             "A new version is available. Press the button below to download it."
         )
-        TtsRouter.speak("announce", "$title. $body")
+        val extra = if (info.version.isNotBlank() || info.readyAt.isNotBlank()) "\n" + "Version: " + info.version + "\n" + "Update ready: " + info.readyAt + " (IST)" else ""
+        TtsRouter.speak("announce", ("$title. $body" + extra).replace("\n", ". "))
         AlertDialog.Builder(act)
             .setTitle(title)
-            .setMessage(body)
+            .setMessage(body + extra)
             .setPositiveButton(L.tr("डाउनलोड करें", "Download")) { _, _ ->
                 act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.url)))
             }
