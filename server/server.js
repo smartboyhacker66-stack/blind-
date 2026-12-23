@@ -70,7 +70,7 @@ function createApp(store, hub, opts = {}) {
   const FUEL = { standard: 50, heavy: 900 };
   const VIP_PRICE_DEFAULT = 50000;
   async function vipPrice() { return Number((JSON.parse((await store.getSetting('vehicleConfig')) || '{}')[VIP_ID] || {}).price) || VIP_PRICE_DEFAULT; }
-  const VEHICLE_DEFAULTS = { bike_nimble: { price: 0, label: 'Nimble bike', free: true }, veh_bike_sprint: { price: 1000, label: 'Sprint bike' }, veh_bike_cruiser: { price: 1000, label: 'Cruiser bike' }, veh_car_sedan: { price: 1000, label: 'Sedan car' }, veh_car_sport: { price: 1000, label: 'Sport car' }, veh_car_heavy: { price: 1000, label: 'Heavy car' } };
+  const VEHICLE_DEFAULTS = { veh_car_petrol: { price: 100000, label: 'Petrol car, 400 km/h' }, bike_nimble: { price: 0, label: 'Nimble bike', free: true }, veh_bike_sprint: { price: 1000, label: 'Sprint bike' }, veh_bike_cruiser: { price: 1000, label: 'Cruiser bike' }, veh_car_sedan: { price: 1000, label: 'Sedan car' }, veh_car_sport: { price: 1000, label: 'Sport car' }, veh_car_heavy: { price: 1000, label: 'Heavy car' } };
   async function getVehicleConfig() { return { ...VEHICLE_DEFAULTS, ...JSON.parse((await store.getSetting('vehicleConfig')) || '{}') }; }
   async function getPrices() { const c = await getVehicleConfig(); const out = { ...DEFAULT_PRICES, ...JSON.parse((await store.getSetting('prices')) || '{}') }; for (const [k, v] of Object.entries(c)) if (!v.free) out[k] = v.price; return out; }
   async function raceSetup(uid, v) {

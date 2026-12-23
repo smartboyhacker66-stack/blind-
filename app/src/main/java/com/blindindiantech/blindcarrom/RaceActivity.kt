@@ -340,6 +340,7 @@ private fun say(text: String, flush: Boolean = true) {
         button(L.tr("बूस्ट", "Boost"), "shoot") { sendInput(true) }
         button(L.tr("दुर्घटना पैच इस्तेमाल करें", "Use Accident Patch"), "shoot") { pickPatchTarget() }
         button(L.tr("पंचर पैच इस्तेमाल करें", "Use Puncture Patch"), "shoot") { pickPunctureTarget() }
+        button(L.tr("पावर पैच इस्तेमाल करें", "Use Power Patch"), "shoot") { pickPowerPatchTarget() }
         button(L.tr("स्थिति सुनें", "Hear status"), "info") { say(statusView?.text?.toString() ?: "", true) }
         button(L.tr("रेस छोड़ें", "Leave the race"), "exit") { leaveAndClose() }
         pollLoop()
@@ -359,6 +360,31 @@ private fun say(text: String, flush: Boolean = true) {
                         else -> L.tr("पैच नहीं लग पाया.", "The patch could not be applied.")
                     }, false)
                 })
+            }
+            .setNegativeButton(L.tr("रद्द", "Cancel"), null)
+            .show()
+    }
+
+    private fun pickPowerPatchTarget() {
+        if (lastOthers.isEmpty()) { say(L.tr("अभी कोई दूसरा खिलाड़ी रेस में नहीं है.", "No other player is in the race right now."), false); return }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(L.tr("किसकी बाइक पर पावर पैच लगाएँ?", "Whose bike gets the Power Patch?"))
+            .setItems(lastOthers.toTypedArray()) { _, i ->
+                val nm = lastOthers[i]
+                androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle(L.tr("कौन सा पैच?", "Which patch?"))
+                    .setItems(arrayOf<CharSequence>(L.tr("पंचर पैच (बार-बार पंचर)", "Puncture (repeats)"), L.tr("दुर्घटना पैच (हर part टूटेगा)", "Accident (every part breaks)"))) { _, k ->
+                        val mode = if (k == 0) "puncture" else "accident"
+                        Net.bg({ Net.call("POST", "/api/race/powerpatch", JSONObject().put("target", nm).put("mode", mode)) }, { r ->
+                            if (!destroyed) say(when {
+                                r.ok -> L.tr("पावर पैच लग गया! $nm पर असर चलेगा.", "Power patch applied on $nm.")
+                                r.error == "no_power_patch" -> L.tr("आपके पास पावर पैच नहीं है. दुकान से 1000 गेम रुपये में खरीदें.", "You have no power patch. Buy one in the shop for 1000 game rupees.")
+                                else -> L.tr("पावर पैच नहीं लगा.", "The power patch could not be applied.")
+                            }, false)
+                        })
+                    }
+                    .setNegativeButton(L.tr("रद्द", "Cancel"), null)
+                    .show()
             }
             .setNegativeButton(L.tr("रद्द", "Cancel"), null)
             .show()
