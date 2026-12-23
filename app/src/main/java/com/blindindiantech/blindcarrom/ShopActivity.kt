@@ -214,6 +214,9 @@ class ShopActivity : AppCompatActivity() {
             btn(L.tr("सिक्के गेम रुपये में बदलें", "Convert coins to game rupees"), "start") { convert() }
         }
         btn(L.tr("थोक खरीद (मात्रा लिखें)", "Bulk buy (type quantity)"), "start") { bulkBuyDialog() }
+        btn(L.tr("लोकेशन पैच, 58 गेम रुपये (मैप पर जगह चुनें)", "Location Patch, 58 game rupees (pick a spot on the map)")) { simpleBuy("/api/location_patch/buy", JSONObject().put("qty", 1), L.tr("लोकेशन पैच जुड़ गया.", "Location patch added.")) }
+        btn(L.tr("गिफ़्ट कोड बनाएँ (1 पावर पैच)", "Make gift code (1 power patch)"), "start") { makeGift() }
+        btn(L.tr("गिफ़्ट कोड डालें", "Enter gift code"), "start") { redeemGiftDialog() }
         btn(L.tr("वापस", "Back"), "back") { finish() }
     }
 
@@ -274,6 +277,46 @@ class ShopActivity : AppCompatActivity() {
             }
         }
         dlg.show()
+    }
+
+    private fun makeGift() {
+        Net.bg({ Net.call("POST", "/api/gift/create", JSONObject().put("items", org.json.JSONArray().put(JSONObject().put("id", "power_patch").put("qty", 1)))) }, { r ->
+            if (!destroyed) {
+                if (r.ok) {
+                    val c = r.json?.optString("code") ?: ""
+                    androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle(L.tr("गिफ़्ट कोड", "Gift code"))
+                        .setMessage("Code: " + c + "\n" + L.tr("7 दिन तक, एक बार चलेगा. सिर्फ़ उसी को दें जिसे गिफ़्ट देना है.", "Valid 7 days, one use. Share only with the person you are gifting."))
+                        .setPositiveButton("OK", null)
+                        .show()
+                    Wallet.pull(this) { if (!destroyed) render() }
+                } else speak(if (r.code == 402) L.tr("गेम रुपये कम हैं.", "Not enough game rupees.") else L.tr("गिफ़्ट नहीं बन सका.", "Could not make the gift."))
+            }
+        })
+    }
+
+    private fun redeemGiftDialog() {
+        val input = EditText(this)
+        input.hint = L.tr("6 अंकों का कोड", "6 digit code")
+        input.inputType = InputType.TYPE_CLASS_NUMBER
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(L.tr("गिफ़्ट कोड डालें", "Enter gift code"))
+            .setView(input)
+            .setPositiveButton(L.tr("लें", "Redeem")) { _, _ ->
+                Net.bg({ Net.call("POST", "/api/gift/redeem", JSONObject().put("code", input.text.toString().trim())) }, { r ->
+                    if (!destroyed) {
+                        if (r.ok) { speak(L.tr("गिफ़्ट मिल गया! सामान आपके खाते में है.", "Gift received! Items are in your account.")); Wallet.pull(this) { if (!destroyed) render() } }
+                        else speak(when (r.error) {
+                            "not_found", "bad_code" -> L.tr("कोड गलत है.", "Wrong code.")
+                            "expired_or_used" -> L.tr("कोड खत्म हो गया या इस्तेमाल हो चुका है.", "Code expired or already used.")
+                            "own_gift" -> L.tr("अपना गिफ़्ट खुद नहीं ले सकते.", "You cannot redeem your own gift.")
+                            else -> L.tr("गिफ़्ट नहीं मिल सका.", "Could not redeem.")
+                        })
+                    }
+                })
+            }
+            .setNegativeButton(L.tr("रद्द", "Cancel"), null)
+            .show()
     }
 
     private fun simpleBuy(path: String, body: JSONObject, okText: String) {
