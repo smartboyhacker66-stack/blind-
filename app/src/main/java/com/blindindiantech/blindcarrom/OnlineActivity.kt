@@ -234,8 +234,8 @@ class OnlineActivity : AppCompatActivity() {
         // 2) पासवर्ड भूल गए
         val forgot = makePanel(L.tr("पासवर्ड भूल गए", "Forgot password")) { p ->
             addText(p, L.tr(
-                "अगर आपने Telegram जोड़ा है, तो यूज़रनेम डालकर कोड मँगवाइए, फिर कोड और नया आठ अक्षर का पासवर्ड भरिए. Telegram नहीं जोड़ा था तो ऑनलाइन वापसी नहीं हो सकती.",
-                "If you linked Telegram, enter your username to get a code, then enter the code and a new eight character password. If you did not link Telegram, online recovery is not possible."
+                "अगर Telegram नहीं जुड़ा है, तो नीचे से रिक्वेस्ट भेजें. एडमिन मंज़ूरी देगा, फिर बिना कोड के नया पासवर्ड सेट कर सकेंगे. अगर Telegram जुड़ा है, तो कोड वहीं आएगा.",
+                "If Telegram is linked, the code is sent there. If not, send the request: admin approves it, then you can set a new password here without a code."
             ))
             val u = addEdit(p, L.tr("यूज़रनेम", "Username"), InputType.TYPE_CLASS_TEXT, 24)
             addBtn(p, L.tr("Telegram पर कोड भेजें", "Send the code on Telegram")) {
@@ -243,10 +243,10 @@ class OnlineActivity : AppCompatActivity() {
                 if (name.isEmpty()) { toast(L.tr("पहले यूज़रनेम डालिए.", "Enter your username first.")); return@addBtn }
                 Net.bg({ Net.call("POST", "/api/password/forgot", JSONObject().put("username", name)) }, { r ->
                     if (!destroyed) toast(if (r.code == 429) L.tr("बहुत कोशिशें हुईं, बाद में कीजिए.", "Too many tries, try later.")
-                        else L.tr("अगर इस खाते में Telegram जुड़ा है तो कोड भेज दिया गया है. 10 मिनट तक चलेगा.", "If this account has Telegram linked, a code has been sent. It works for 10 minutes."))
+                        else L.tr("अगर Telegram जुड़ा है तो कोड भेज दिया गया है (10 मिनट चलेगा). नहीं जुड़ा तो रिक्वेस्ट एडमिन को भेजी गई है.", "If Telegram is linked, a code was sent (valid 10 minutes). If not, the request was sent to the admin."))
                 })
             }
-            val c = addEdit(p, L.tr("Telegram का 6 अंकों का कोड", "6 digit code from Telegram"), InputType.TYPE_CLASS_NUMBER, 6)
+            val c = addEdit(p, L.tr("Telegram का 6 अंकों का कोड", "6 digit code from Telegram (leave empty if no Telegram)"), InputType.TYPE_CLASS_NUMBER, 6)
             val np = addEdit(p, L.tr("नया पासवर्ड, आठ अक्षर या अंक", "New password, eight letters or numbers"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, 8)
             addBtn(p, L.tr("पासवर्ड बदलें", "Change password")) {
                 val body = JSONObject().put("username", u.text.toString().trim()).put("code", c.text.toString().trim()).put("newPassword", np.text.toString())

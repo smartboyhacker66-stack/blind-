@@ -86,8 +86,8 @@ function createAdmin({ store, hub, token, ctl, send, del, passHash, sendFile }) 
     return adminId;
   }
 
-  async function notifyAdmin(text) {
-    try { const a = await getAdmin(); if (a) await out(a, text); } catch (e) { /* सूचना न जाए तो खेल न रुके */ }
+  async function notifyAdmin(text, markup) {
+    try { const a = await getAdmin(); if (a) await out(a, text, markup ? { reply_markup: { inline_keyboard: markup } } : undefined); } catch (e) { /* सूचना न जाए तो खेल न रुके */ }
   }
 
   async function toId(raw) {
@@ -174,7 +174,7 @@ async function handleUpdate(u) {
     if (lk && ctl && typeof ctl.linkTelegram === 'function') {
       const nm = await ctl.linkTelegram(lk[1], chat, m.from && m.from.username);
       if (nm) return void (await out(chat, `${nm} का खाता इस Telegram से जुड़ गया. अब पासवर्ड भूलने पर कोड यहीं आएगा.`));
-      if (String(text).startsWith('/link')) return void (await out(chat, 'यह कोड सही नहीं है या समय निकल चुका है. ऐप में दोबारा कोड बनाइए.'));
+      return void (await out(chat, 'यह कोड सही नहीं है या समय निकल चुका है. ऐप में दोबारा कोड बनाइए.'));
     }
 
     // पासवर्ड वाला तरीक़ा: /start के बाद अगला संदेश पासवर्ड माना जाता है
@@ -445,6 +445,35 @@ async function handleUpdate(u) {
       if (ctl && typeof ctl.onConsent === 'function') ctl.onConsent(id, ok ? 'approved' : 'none');
       await store.pushInbox(id, ok ? 'अभिभावक की सहमति मंज़ूर हो गई. आप खेल सकते हैं.' : 'अभिभावक की सहमति नामंज़ूर हुई. कृपया साफ़ आवाज़ में दोबारा रिकॉर्ड करके भेजिए.');
       await out(chat, ok ? `${rec.name} की सहमति मंज़ूर की गई.` : `${rec.name} की सहमति नामंज़ूर की गई, उन्हें सूचना भेज दी.`);
+      return;
+    }
+    const ap = /^ap_(ok|no):(\w+)$/.exec(cb.data || '');
+    if (ap) {
+      const id = ap[2];
+      const rec = await store.getUser(id);
+      if (!rec) { await out(chat, 'Account not found.'); return; }
+      if (ap[1] === 'ok') {
+        await store.updateUser(id, { approvalPending: false });
+        if (ctl && typeof ctl.onApproval === 'function') ctl.onApproval(id);
+        await store.pushInbox(id, 'Your account is approved. You can play now.');
+        await out(chat, rec.name + ' approved.');
+      } else {
+        await out(chat, rec.name + ' kept pending (not approved).');
+      }
+      return;
+    }
+    const pr = /^pr_(ok|no):(\w+)$/.exec(cb.data || '');
+    if (pr) {
+      const id = pr[2];
+      const rec = await store.getUser(id);
+      if (!rec) { await out(chat, 'Account not found.'); return; }
+      if (pr[1] === 'ok') {
+        if (ctl && ctl.resetApproved) ctl.resetApproved.set(id, { exp: Date.now() + 30 * 60000 });
+        await store.pushInbox(id, 'Admin approved your password reset. Set a new password within 30 minutes.');
+        await out(chat, rec.name + ': password reset approved (30 min window).');
+      } else {
+        await out(chat, rec.name + ': password reset rejected.');
+      }
       return;
     }
     const fp = /^f_pick:(\w+)$/.exec(cb.data || '');

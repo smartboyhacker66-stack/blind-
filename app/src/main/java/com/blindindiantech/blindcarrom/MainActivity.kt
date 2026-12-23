@@ -44,18 +44,21 @@ class MainActivity : AppCompatActivity() {
         Sfx.init(this)
         Net.init(this)
         val prefs = getSharedPreferences("blindcarrom", MODE_PRIVATE)
-        val suspUntil = prefs.getLong("suspended_until", 0L)
-        if (suspUntil > System.currentTimeMillis()) { showSuspendScreen(suspUntil, prefs.getString("suspended_reason", "") ?: ""); return }
-        if (prefs.getBoolean("banned_cached", false)) { showBanScreen(); return }
         if (Net.token != null) Net.bg({ Net.call("GET", "/api/me") }) { r ->
             val err = r.json?.optString("error") ?: ""
-            if (r.code == 403 && err == "banned") {
-                prefs.edit().putBoolean("banned_cached", true).apply()
+            val cachedUntil = prefs.getLong("suspended_until", 0L)
+            val cachedReason = prefs.getString("suspended_reason", "") ?: ""
+            if (r.code == -1) {
+                // Offline: only the saved status can be used.
+                if (cachedUntil > System.currentTimeMillis()) showSuspendScreen(cachedUntil, cachedReason)
+                else if (prefs.getBoolean("banned_cached", false)) showBanScreen()
+            } else if (r.code == 403 && err == "banned") {
+                prefs.edit().putBoolean("banned_cached", true).remove("suspended_until").apply()
                 showBanScreen()
             } else if (r.code == 403 && err == "suspended") {
                 val until = r.json?.optLong("until") ?: 0L
                 val reason = r.json?.optString("reason") ?: ""
-                prefs.edit().putLong("suspended_until", until).putString("suspended_reason", reason).apply()
+                prefs.edit().putLong("suspended_until", until).putString("suspended_reason", reason).putBoolean("banned_cached", false).apply()
                 showSuspendScreen(until, reason)
             } else if (r.ok) {
                 prefs.edit().putBoolean("banned_cached", false).remove("suspended_until").apply()
@@ -116,7 +119,8 @@ class MainActivity : AppCompatActivity() {
         }
         refreshSettings()
         findViewById<Button>(R.id.btnGoogle).setOnClickListener { Fx.press(this, "start"); googleLogin() }
-        findViewById<Button>(R.id.btnCricket).setOnClickListener { Fx.press(this, "start"); startActivity(Intent(this, CricketActivity::class.java)) }
+        findViewById<Button>(R.id.btnCricket).setOnClickListener { Fx.press(this, "start"); startActivity(Intent(this, InventoryActivity::class.java)) }
+        findViewById<Button>(R.id.btnCricket).text = L.tr("मेरा सामान", "My Inventory")
         findViewById<Button>(R.id.btnOnline).setOnClickListener {
             Fx.press(this, "local")
             val i = Intent(this, OnlineActivity::class.java)
@@ -376,6 +380,8 @@ class MainActivity : AppCompatActivity() {
         val tv = findViewById<TextView>(R.id.tvIdentity)
         // Google sign-in is deprecated: button stays hidden.
         findViewById<Button>(R.id.btnGoogle).visibility = View.GONE
+        // Inventory uses the menu slot that was cricket.
+        findViewById<Button>(R.id.btnCricket).visibility = View.VISIBLE
         tv.text = if (Net.token != null && Net.myName.isNotEmpty())
             L.tr("${Net.myName}, लेवल ${Net.level}", "${Net.myName}, level ${Net.level}")
         else L.tr("मेहमान. ऑनलाइन खेलने के लिए लॉगिन कीजिए.", "Guest. Sign in to play online.")

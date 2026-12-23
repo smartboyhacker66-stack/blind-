@@ -151,6 +151,7 @@
 
         <activity android:name=".FlightActivity" android:exported="false" />
         <activity android:name=".BusActivity" android:exported="false" />
+        <activity android:name=".InventoryActivity" android:exported="false" android:screenOrientation="portrait" />
     </application>
 
 </manifest>

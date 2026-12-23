@@ -30,7 +30,8 @@ class RaceActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         Veh("car_sedan", "सेडान कार", "Sedan car", "संतुलित", "balanced"),
         Veh("car_sport", "स्पोर्ट कार", "Sport car", "सबसे तेज़ कार, तेज़ मोड़ पर फिसलती", "fastest car, slides on sharp curves"),
         Veh("car_heavy", "भारी कार", "Heavy car", "धीमी, पर मोड़ और ब्रेक में मज़बूत", "slower, strong in curves and braking"),
-        Veh("vip_super_bike", "VIP सुपर बाइक", "VIP super bike", "सबसे तेज़, सिर्फ़ भारी ईंधन से", "fastest, runs on heavy fuel only")
+        Veh("vip_super_bike", "VIP सुपर बाइक", "VIP super bike", "सबसे तेज़, सिर्फ़ भारी ईंधन से", "fastest, runs on heavy fuel only"),
+        Veh("car_petrol", "पेट्रोल कार (400 km/h)", "Petrol car (400 km/h)", "सबसे तेज़ कार, कभी पंचर नहीं होती", "fastest car, cannot be punctured")
     )
     private val lengths = listOf(500, 1000, 1500, 3000, 5000, 10000, 20000)
 
@@ -340,6 +341,7 @@ private fun say(text: String, flush: Boolean = true) {
         button(L.tr("बूस्ट", "Boost"), "shoot") { sendInput(true) }
         button(L.tr("दुर्घटना पैच इस्तेमाल करें", "Use Accident Patch"), "shoot") { pickPatchTarget() }
         button(L.tr("पंचर पैच इस्तेमाल करें", "Use Puncture Patch"), "shoot") { pickPunctureTarget() }
+        button(L.tr("पावर पैच इस्तेमाल करें", "Use Power Patch"), "shoot") { pickPowerPatchTarget() }
         button(L.tr("स्थिति सुनें", "Hear status"), "info") { say(statusView?.text?.toString() ?: "", true) }
         button(L.tr("रेस छोड़ें", "Leave the race"), "exit") { leaveAndClose() }
         pollLoop()
@@ -359,6 +361,31 @@ private fun say(text: String, flush: Boolean = true) {
                         else -> L.tr("पैच नहीं लग पाया.", "The patch could not be applied.")
                     }, false)
                 })
+            }
+            .setNegativeButton(L.tr("रद्द", "Cancel"), null)
+            .show()
+    }
+
+    private fun pickPowerPatchTarget() {
+        if (lastOthers.isEmpty()) { say(L.tr("अभी कोई दूसरा खिलाड़ी रेस में नहीं है.", "No other player is in the race right now."), false); return }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(L.tr("किसकी बाइक पर पावर पैच लगाएँ?", "Whose bike gets the Power Patch?"))
+            .setItems(lastOthers.toTypedArray()) { _, i ->
+                val nm = lastOthers[i]
+                androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle(L.tr("कौन सा पैच?", "Which patch?"))
+                    .setItems(arrayOf<CharSequence>(L.tr("पंचर पैच (बार-बार पंचर)", "Puncture (repeats)"), L.tr("दुर्घटना पैच (हर part टूटेगा)", "Accident (every part breaks)"))) { _, k ->
+                        val mode = if (k == 0) "puncture" else "accident"
+                        Net.bg({ Net.call("POST", "/api/race/powerpatch", JSONObject().put("target", nm).put("mode", mode)) }, { r ->
+                            if (!destroyed) say(when {
+                                r.ok -> L.tr("पावर पैच लग गया! $nm पर असर चलेगा.", "Power patch applied on $nm.")
+                                r.error == "no_power_patch" -> L.tr("आपके पास पावर पैच नहीं है. दुकान से 1000 गेम रुपये में खरीदें.", "You have no power patch. Buy one in the shop for 1000 game rupees.")
+                                else -> L.tr("पावर पैच नहीं लगा.", "The power patch could not be applied.")
+                            }, false)
+                        })
+                    }
+                    .setNegativeButton(L.tr("रद्द", "Cancel"), null)
+                    .show()
             }
             .setNegativeButton(L.tr("रद्द", "Cancel"), null)
             .show()
@@ -428,7 +455,7 @@ private fun say(text: String, flush: Boolean = true) {
         if (vehId == engineVeh && engine != 0) return
         Sfx.stop(engine)
         engineVeh = vehId
-        engine = Sfx.playLoopRate(if (vehId == "vip_super_bike") "train_motor" else "veh_$vehId", 0f, 0.6f)
+        engine = Sfx.playLoopRate(when (vehId) { "vip_super_bike" -> "vip_bike"; "car_petrol" -> "petrol_car"; else -> "veh_$vehId" }, 0f, 0.6f)
     }
 
     private fun stopEngine() {

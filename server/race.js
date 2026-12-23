@@ -4,7 +4,9 @@ const LENGTHS = [500, 1000, 1500, 3000, 5000, 10000, 20000];
 const STEP = 0.1;
 const EVAC_MS = 15000;
 const SLAP_GAP_MS = 3000;
-const PUNCTURE_MS = 15000;   // पंचर के बाद इतनी देर गति कम रहती है
+const PUNCTURE_MS = 15000;
+const PUNCTURE_GAP_MS = 1000;   // puncture ka asar khatm hone ke 1 second baad agla puncture
+const PART_LOSS_MS = 1500;      // power patch (accident) mein har part ke tootne ka gap   // पंचर के बाद इतनी देर गति कम रहती है
 
 // vmax किमी/घंटा, acc और brake मीटर/सेकंड², skid मीटर/सेकंड, lpk लीटर प्रति किलोमीटर.
 const VEHICLES = {
@@ -15,6 +17,7 @@ const VEHICLES = {
   car_sport:    { kind: 'car',  vmax: 170, acc: 9,   brake: 14, skid: 20, lpk: 6 },
   car_heavy:    { kind: 'car',  vmax: 125, acc: 5.5, brake: 20, skid: 33, lpk: 7 },
   vip_super_bike: { kind: 'bike', vmax: 200, acc: 11, brake: 18, skid: 30, lpk: 0.05, vip: true },
+  car_petrol:   { kind: 'car', vmax: 400, acc: 9, brake: 20, skid: 60, lpk: 0.12, boostMul: 1.125, noPuncture: true },
 };
 const DEFAULT_VEHICLE = 'bike_nimble';
 const PARTS = ['tire_set', 'brake_pads', 'standard_suspension'];
@@ -103,6 +106,19 @@ class Race {
   }
 
   // पंचर पैच: Golden Pass से भी नहीं रुकता. सामने वाले की गति कुछ देर के लिए बहुत घट जाती है.
+  powerPatch(userId, targetName, mode, now = this.now()) {
+    const room = this._room(userId); if (!room) return { error: 'not_found' };
+    this._advance(room, now);
+    if (mode !== 'puncture' && mode !== 'accident') return { error: 'bad_mode' };
+    const tid = this.targetId(userId, targetName);
+    const me = room.players.find((p) => p.id === userId);
+    if (!tid || tid === userId || me.left || me.finished || me.crashed) return { error: 'no_target' };
+    const t = room.players.find((p) => p.id === tid);
+    if (!t || t.left || t.finished || (VEHICLES[t.vehicle] && VEHICLES[t.vehicle].noPuncture)) return { error: 'no_target' };
+    t.powerPatch = { owner: userId, mode, nextAt: now };   // नया patch पुराने को हटा देता है
+    this._ev(room, 'power_patch', userId, { to: tid, mode });
+    return { ok: true, mode };
+  }
   puncture(userId, targetName, now = this.now()) {
     const room = this._room(userId); if (!room) return { error: 'not_found' };
     this._advance(room, now);
@@ -110,6 +126,7 @@ class Race {
     const me = room.players.find((p) => p.id === userId);
     if (!tid || me.left || me.finished || me.crashed) return { error: 'no_target' };
     const t = room.players.find((p) => p.id === tid);
+    if (VEHICLES[t.vehicle] && VEHICLES[t.vehicle].noPuncture) return { error: 'no_target' };
     if (t.punctureUntil && t.punctureUntil > now) return { error: 'already_punctured' };
     t.punctureUntil = now + PUNCTURE_MS;
     this._ev(room, 'puncture', userId, { to: tid });
@@ -228,7 +245,18 @@ class Race {
       for (const p of room.players) {
         if (p.finished || p.left) continue;
         const spec = VEHICLES[p.vehicle];
-        const boost = t < p.boostUntil; const vmax = (spec.vmax / 3.6) * (boost ? 1.2 : 1) * (p.punctureUntil && t < p.punctureUntil ? 0.35 : 1);
+        if (p.powerPatch) {
+          const pp = p.powerPatch; const owner = room.players.find((x) => x.id === pp.owner);
+          if (!owner || owner.finished || owner.left || owner.crashed) p.powerPatch = null;   // मालिक finish/crash हुआ तो असर खत्म
+          else if (t >= pp.nextAt) {
+            if (pp.mode === 'puncture') { p.punctureUntil = t + PUNCTURE_MS; pp.nextAt = t + PUNCTURE_MS + PUNCTURE_GAP_MS; this._ev(room, 'puncture', pp.owner, { to: p.id }); }
+            else {
+              const lost = PARTS.filter((x) => !p.destroyed.includes(x));
+              if (lost.length) { p.destroyed = p.destroyed.concat([lost[0]]); pp.nextAt = t + PART_LOSS_MS; this._ev(room, 'part_destroyed', pp.owner, { to: p.id, parts: [lost[0]] }); }
+              else pp.nextAt = Infinity;
+            }
+          }
+        }        const boost = t < p.boostUntil; const vmax = (spec.vmax / 3.6) * (boost ? (spec.boostMul || 1.2) : 1) * (p.punctureUntil && t < p.punctureUntil ? 0.35 : 1);
         let a = -1.5 - 0.02 * p.v;
         if (p.stalled) a = -4;
         else {

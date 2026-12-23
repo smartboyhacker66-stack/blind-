@@ -15,12 +15,15 @@ function makeCtl(store, banned = new Set(), hub = null) {
   const linkCodes = new Map();
   return {
     linkCodes,
+    resetApproved: new Map(),
     botName: '',
     async linkTelegram(code, chatId, username) {
       const key = String(code).toUpperCase();
-      const c = linkCodes.get(key);
+      let c = linkCodes.get(key);
+      if (!c) { try { const raw = await store.getSetting('lk_' + key); if (raw) c = JSON.parse(raw); } catch (e) { c = null; } }
       if (!c || c.exp < Date.now()) return null;
       linkCodes.delete(key);
+      await store.setSetting('lk_' + key, '').catch(() => {});
       const patch = { tgChat: String(chatId) };
       const tg = String(username || '').replace(/^@/, '');
       if (/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(tg)) patch.tgUsername = tg;
@@ -48,7 +51,7 @@ function createApp(store, hub, opts = {}) {
   const adminPanelToken = opts.adminToken !== undefined ? opts.adminToken : (process.env.ADMIN_PANEL_TOKEN || '');
   const makeInvoice = () => 'BITS-INV-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
   const FREE_VEHICLES = ['bike_nimble'];
-  const DEFAULT_PRICES = { engine_fast: 3000, engine_heavy: 3000, engine_super: 5000, veh_bike_sprint: 1000, veh_bike_cruiser: 1000, veh_car_sedan: 1000, veh_car_heavy: 1000, veh_car_sport: 1000, name_verify: 300, gem_pack: 500, golden_1: 30, golden_5: 150, patch_gems: 20, puncture_patch: 40 };
+  const DEFAULT_PRICES = { engine_fast: 3000, engine_heavy: 3000, engine_super: 5000, veh_bike_sprint: 1000, veh_bike_cruiser: 1000, veh_car_sedan: 1000, veh_car_heavy: 1000, veh_car_sport: 1000, name_verify: 300, gem_pack: 500, golden_1: 30, golden_5: 150, patch_gems: 20, puncture_patch: 40, power_patch: 1000 };
   // Telegram यूज़रनेम: 5-32 अक्षर, अंक या _, @ के साथ या बिना
   const normTg = (v) => { const t = String(v || '').trim().replace(/^@/, ''); return /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(t) ? t : ''; };
   const squash = (n) => String(n || '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -67,7 +70,7 @@ function createApp(store, hub, opts = {}) {
   const FUEL = { standard: 50, heavy: 900 };
   const VIP_PRICE_DEFAULT = 50000;
   async function vipPrice() { return Number((JSON.parse((await store.getSetting('vehicleConfig')) || '{}')[VIP_ID] || {}).price) || VIP_PRICE_DEFAULT; }
-  const VEHICLE_DEFAULTS = { bike_nimble: { price: 0, label: 'Nimble bike', free: true }, veh_bike_sprint: { price: 1000, label: 'Sprint bike' }, veh_bike_cruiser: { price: 1000, label: 'Cruiser bike' }, veh_car_sedan: { price: 1000, label: 'Sedan car' }, veh_car_sport: { price: 1000, label: 'Sport car' }, veh_car_heavy: { price: 1000, label: 'Heavy car' } };
+  const VEHICLE_DEFAULTS = { veh_car_petrol: { price: 100000, label: 'Petrol car, 400 km/h' }, bike_nimble: { price: 0, label: 'Nimble bike', free: true }, veh_bike_sprint: { price: 1000, label: 'Sprint bike' }, veh_bike_cruiser: { price: 1000, label: 'Cruiser bike' }, veh_car_sedan: { price: 1000, label: 'Sedan car' }, veh_car_sport: { price: 1000, label: 'Sport car' }, veh_car_heavy: { price: 1000, label: 'Heavy car' } };
   async function getVehicleConfig() { return { ...VEHICLE_DEFAULTS, ...JSON.parse((await store.getSetting('vehicleConfig')) || '{}') }; }
   async function getPrices() { const c = await getVehicleConfig(); const out = { ...DEFAULT_PRICES, ...JSON.parse((await store.getSetting('prices')) || '{}') }; for (const [k, v] of Object.entries(c)) if (!v.free) out[k] = v.price; return out; }
   async function raceSetup(uid, v) {
@@ -222,10 +225,71 @@ function createApp(store, hub, opts = {}) {
     return BAN_BODY;
   }
 
+  // ---- Weekly Telegram report (IST) ----
+  const IST_OFFSET = 330 * 60000;
+  const STATS_KEY = 'stats_v1';
+  let stats = null;
+  async function loadStats() {
+    if (stats) return stats;
+    try { stats = JSON.parse((await store.getSetting(STATS_KEY)) || 'null'); } catch (e) { stats = null; }
+    if (!stats) stats = { since: Date.now(), signups: {}, devices: {}, androids: {} };
+    return stats;
+  }
+  async function saveStats() { if (stats) { try { await store.setSetting(STATS_KEY, JSON.stringify(stats)); } catch (e) { /* ignore */ } } }
+  function bump(map, key) { map[key] = (map[key] || 0) + 1; }
+  function recordSignup(kind, minor) {
+    if (!stats) return;
+    bump(stats.signups, kind + (minor ? '_13_to_17' : '_18_plus'));
+  }
+  function recordDevice(raw) {
+    if (!stats) return;
+    const parts = String(raw).split('|');
+    const model = (parts[0] || 'unknown').replace(/[^\x20-\x7E]/g, '').slice(0, 40) || 'unknown';
+    const android = (parts[1] || '?').replace(/[^0-9.]/g, '').slice(0, 10) || '?';
+    bump(stats.devices, model);
+    bump(stats.androids, 'Android ' + android);
+  }
+  function istText(ms) { return new Date(ms + IST_OFFSET).toISOString().slice(0, 16).replace('T', ' '); }
+  async function sendReport(label) {
+    if (!admin) return;
+    await loadStats();
+    const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+    const top = (o, n) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => k + ': ' + v).join(', ') || 'none';
+    const lines = [
+      'Blind Hub ' + label + ' report (IST ' + istText(Date.now()) + ')',
+      'Counting since: ' + istText(stats.since) + ' IST',
+      'Accounts created: ' + sum(stats.signups),
+      ...Object.entries(stats.signups).map(([k, v]) => '  ' + k + ': ' + v),
+      'Top devices: ' + top(stats.devices, 5),
+      'Android versions: ' + top(stats.androids, 5),
+      'No user names, IDs or locations are included.'
+    ];
+    await admin.notifyAdmin(lines.join('\n'));
+    await saveStats();
+  }
+  loadStats().then(async () => {
+    const rev = process.env.RENDER_GIT_COMMIT || process.env.LATEST_CODE || 'dev';
+    const last = await store.getSetting('deployed_rev').catch(() => null);
+    if (last !== rev) {
+      await store.setSetting('deployed_rev', rev).catch(() => {});
+      setTimeout(() => { sendReport('after update').catch(() => {}); }, 30000);
+    }
+  }).catch(() => {});
+  let lastWeeklyDay = '';
+  setInterval(() => {
+    const d = new Date(Date.now() + IST_OFFSET);
+    const day = d.toISOString().slice(0, 10);
+    if (d.getUTCDay() === 1 && d.getUTCHours() === 9 && lastWeeklyDay !== day) {
+      lastWeeklyDay = day;
+      sendReport('weekly').catch(() => {});
+    }
+  }, 60000);
+  setInterval(() => { saveStats().catch(() => {}); }, 5 * 60000);
   async function handle(req, res) {
     const url = new URL(req.url, 'http://x');
     const path = url.pathname;
     const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').toString().split(',')[0].trim();
+    if (req.headers['x-device']) recordDevice(req.headers['x-device']);
 
     if (path === '/' ) { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Blind Carrom server is running'); }
     if (path === '/api/vehicles' && req.method === 'GET') { const v = await getVehicleConfig(); delete v[VIP_ID]; return send(res, 200, { vehicles: v }); }
@@ -293,7 +357,7 @@ function createApp(store, hub, opts = {}) {
       const nowYear = new Date().getFullYear();
       if (!birthYear || birthYear < nowYear - 120 || birthYear > nowYear) return send(res, 400, { error: 'bad_birth' });
       if (nowYear - birthYear < 13) return send(res, 403, { error: 'too_young' });
-      const minor = birthYear > 0 && (nowYear - birthYear) < 13;
+      const minor = birthYear > 0 && (nowYear - birthYear) < 18;
       if (minor && guardian.length < 3) return send(res, 400, { error: 'guardian_needed' });
       if (reservedName(name)) return send(res, 403, { error: 'reserved_name' });
       const nameLower = auth.nameKey(name);
@@ -309,7 +373,8 @@ function createApp(store, hub, opts = {}) {
         birthYear, minor, guardian: minor ? guardian : '', nameLower, consent: minor ? 'none' : 'na', tgUsername, approvalPending: needApproval });
       const token = await newSession(id);
       users.set(id, { id, name, minor, consent: minor ? 'none' : 'na', pending: needApproval });
-      if (admin) admin.notifyAdmin(`नया खाता बना: ${name}`);
+      if (admin) admin.notifyAdmin('New account: ' + name, needApproval ? [[{ text: 'Approve', callback_data: 'ap_ok:' + id }, { text: 'Reject', callback_data: 'ap_no:' + id }]] : null);
+      recordSignup(needApproval ? 'approval' : 'telegram', minor);
       return send(res, 200, { id, name, token, wins: 0, losses: 0, level: 1, minor, consent: minor ? 'none' : 'na' });
     }
 
@@ -419,6 +484,9 @@ function createApp(store, hub, opts = {}) {
     if (path === '/api/password/forgot' && req.method === 'POST') {
       if (limited(ip + ':forgot', 10, 3600000)) return send(res, 429, { error: 'too_many' });
       const rec = await store.getUserByName(auth.nameKey(body.username || ''));
+      if (rec && !rec.tgChat && admin && !limited(rec.id + ':pr', 1, 600000)) {
+        admin.notifyAdmin('Password reset request: ' + rec.name, [[{ text: 'Approve reset', callback_data: 'pr_ok:' + rec.id }, { text: 'Reject', callback_data: 'pr_no:' + rec.id }]]);
+      }
       if (rec && rec.tgChat && admin && !limited(rec.id + ':fcode', 1, 60000)) {
         const code = String(Math.floor(100000 + Math.random() * 900000));
         resetCodes.set(rec.id, { hash: crypto.createHash('sha256').update(code).digest('hex'), exp: Date.now() + 600000, tries: 0 });
@@ -431,10 +499,12 @@ function createApp(store, hub, opts = {}) {
       if (limited(ip + ':reset', 20, 3600000)) return send(res, 429, { error: 'too_many' });
       const rec = await store.getUserByName(auth.nameKey(body.username || ''));
       const c = rec && resetCodes.get(rec.id);
-      if (!rec || !c || c.exp < Date.now() || c.tries >= 5) return send(res, 400, { error: 'bad_code' });
+      const ap = rec && ctl.resetApproved.get(rec.id);
+      const approvedOk = !!(ap && ap.exp > Date.now());
+      if (!rec || (!approvedOk && (!c || c.exp < Date.now() || c.tries >= 5))) return send(res, 400, { error: 'bad_code' });
       if (!auth.validatePassword(body.newPassword)) return send(res, 400, { error: 'bad_password' });
-      if (crypto.createHash('sha256').update(String(body.code || '')).digest('hex') !== c.hash) { c.tries += 1; return send(res, 400, { error: 'bad_code' }); }
-      resetCodes.delete(rec.id);
+      if (!approvedOk && crypto.createHash('sha256').update(String(body.code || '')).digest('hex') !== c.hash) { c.tries += 1; return send(res, 400, { error: 'bad_code' }); }
+      resetCodes.delete(rec.id); ctl.resetApproved.delete(rec.id);
       const pw = auth.hashPassword(body.newPassword);
       await store.updateUser(rec.id, { salt: pw.salt, hash: pw.hash });
       await store.deleteSessionsOf(rec.id);
@@ -649,7 +719,7 @@ function createApp(store, hub, opts = {}) {
       const year = Math.floor(Number(body.birthYear) || 0);
       const nowY = new Date().getFullYear();
       if (year < 1900 || year > nowY) return send(res, 400, { error: 'bad_birth' });
-      const minor = nowY - year < 13;
+      const minor = nowY - year < 18;
       const guardian = String(body.guardian || '').trim().slice(0, 40);
       if (minor && guardian.length < 3) return send(res, 400, { error: 'guardian_needed' });
       const rec = await store.getUser(user.id);
@@ -751,7 +821,18 @@ function createApp(store, hub, opts = {}) {
     }
 
     // पंचर पैच: गेम रुपये से ख़रीदते हैं (40), एक बार इस्तेमाल
-    if (path === '/api/puncture/buy' && req.method === 'POST') {
+    if (path === '/api/power_patch/buy' && req.method === 'POST') {
+      const qty = Math.max(1, Math.min(5, Math.floor(Number(body.qty) || 1)));
+      const cost = (await getPrices()).power_patch * qty;
+      const rec = await store.getUser(user.id);
+      const bal = await store.getBalance(user.id);
+      if (bal === null || bal < cost) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: cost });
+      const nb = await store.adjustBalance(user.id, -cost);
+      const pr = await recordPurchase(rec, `power_patch x${qty}`, cost);
+      const powerPatches = ((rec && rec.powerPatches) || 0) + qty;
+      await store.updateUser(user.id, { powerPatches, history: pr.hist });
+      return send(res, 200, { ok: true, balance: nb, powerPatches, invoice: pr.invoice });
+    }    if (path === '/api/puncture/buy' && req.method === 'POST') {
       const qty = Math.max(1, Math.min(5, Math.floor(Number(body.qty) || 1)));
       const cost = (await getPrices()).puncture_patch * qty;
       const rec = await store.getUser(user.id);
@@ -871,6 +952,7 @@ function createApp(store, hub, opts = {}) {
       let code = '';
       for (let i = 0; i < 6; i++) code += alpha[crypto.randomInt(alpha.length)];
       ctl.linkCodes.set(code, { id: user.id, exp: Date.now() + 900000 });
+      await store.setSetting('lk_' + code, JSON.stringify({ id: user.id, exp: Date.now() + 900000 })).catch(() => {});
       const bot = ctl.botName || '';
       return send(res, 200, { code, bot, url: bot ? `https://t.me/${bot}?start=link_${code}` : 'https://t.me/' });
     }
@@ -1006,7 +1088,15 @@ function createApp(store, hub, opts = {}) {
       await store.updateUser(user.id, { punctures: left });
       return send(res, 200, { ok: true, forMs: r.forMs, left });
     }
-    if (path === '/api/race/input' && req.method === 'POST') return reply(race.input(user.id, body));
+    if (path === '/api/race/powerpatch' && req.method === 'POST') {
+      const rec = await store.getUser(user.id);
+      if (!rec || !(rec.powerPatches > 0)) return send(res, 403, { error: 'no_power_patch' });
+      const r = race.powerPatch(user.id, body.target, String(body.mode || ''));
+      if (r.error) return send(res, r.error === 'no_target' ? 404 : 409, { error: r.error });
+      const left = rec.powerPatches - 1;
+      await store.updateUser(user.id, { powerPatches: left });
+      return send(res, 200, { ok: true, mode: r.mode, left });
+    }    if (path === '/api/race/input' && req.method === 'POST') return reply(race.input(user.id, body));
     if (path === '/api/race/leave' && req.method === 'POST') { race.leave(user.id); return send(res, 200, { ok: true }); }
 
     if (path === '/api/flight/reward' && req.method === 'POST') {
@@ -1120,7 +1210,7 @@ function createApp(store, hub, opts = {}) {
 
     if (path === '/api/me') {
       const rec = await store.getUser(user.id);
-      return send(res, 200, { gems: (rec && rec.gems) || 0, patches: (rec && rec.patches) || 0, punctures: (rec && rec.punctures) || 0, golden: !!(rec && rec.goldenUntil > Date.now()), goldenUntil: (rec && rec.goldenUntil) || 0, nameVerified: !!(rec && rec.nameVerified), paymentId: (rec && rec.paymentId) || '', hasPin: !!(rec && rec.payHash), verified: !!(rec && rec.official), telegramUsername: (rec && rec.tgUsername) || '', needTelegram: !(rec && rec.tgUsername), nameChangeInDays: Math.max(0, Math.ceil((((rec && rec.nameChangedAt) || 0) + 864000000 - Date.now()) / 86400000)), owned: (rec && rec.owned) || [], minor: !!(rec && rec.minor), consent: (rec && rec.consent) || 'na', telegram: !!(rec && rec.tgChat), inbox: (rec && rec.inbox) || [], id: user.id, name: user.name, balance: (rec && typeof rec.balance === 'number') ? rec.balance : START_BALANCE, wins: (rec && rec.wins) || 0, losses: (rec && rec.losses) || 0, level: levelOf(rec && rec.wins) });
+      return send(res, 200, { gems: (rec && rec.gems) || 0, patches: (rec && rec.patches) || 0, punctures: (rec && rec.punctures) || 0, golden: !!(rec && rec.goldenUntil > Date.now()), goldenUntil: (rec && rec.goldenUntil) || 0, nameVerified: !!(rec && rec.nameVerified), paymentId: (rec && rec.paymentId) || '', hasPin: !!(rec && rec.payHash), verified: !!(rec && rec.official), telegramUsername: (rec && rec.tgUsername) || '', needTelegram: !(rec && rec.tgUsername), nameChangeInDays: Math.max(0, Math.ceil((((rec && rec.nameChangedAt) || 0) + 864000000 - Date.now()) / 86400000)), owned: (rec && rec.owned) || [], powerPatches: (rec && rec.powerPatches) || 0, minor: !!(rec && rec.minor), consent: (rec && rec.consent) || 'na', telegram: !!(rec && rec.tgChat), inbox: (rec && rec.inbox) || [], id: user.id, name: user.name, balance: (rec && typeof rec.balance === 'number') ? rec.balance : START_BALANCE, wins: (rec && rec.wins) || 0, losses: (rec && rec.losses) || 0, level: levelOf(rec && rec.wins) });
     }
     if (path === '/api/balance' && req.method === 'GET') return send(res, 200, { balance: await store.getBalance(user.id) });
     // खेल का जुर्माना/इनाम. सीमाएँ: जुर्माना <= 20000, इनाम <= 1000 और इनाम की गति 20 सेकंड में एक.
