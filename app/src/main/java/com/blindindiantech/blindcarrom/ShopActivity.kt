@@ -192,7 +192,8 @@ class ShopActivity : AppCompatActivity() {
             val pPu = prices["puncture_patch"] ?: 40
             btn(L.tr("पंचर पैच, $pPu गेम रुपये (एक बार इस्तेमाल, Golden Pass भी नहीं बचाता)", "Puncture Patch, $pPu game rupees (single use, Golden Pass does not protect)")) { simpleBuy("/api/puncture/buy", JSONObject().put("qty", 1), L.tr("पंचर पैच मिल गया. रेस में दूसरे की बाइक पर इस्तेमाल कीजिए.", "Puncture Patch added. Use it on another bike in a race.")) }
                         val pPw = prices["power_patch"] ?: 1000
-            btn(L.tr("पावर पैच, $pPw गेम रुपये (पूरी रेस में असर: पंचर या दुर्घटना)", "Power Patch, $pPw game rupees (lasts the whole race: puncture or accident)")) { simpleBuy("/api/power_patch/buy", JSONObject().put("qty", 1), L.tr("पावर पैच आपके खाते में जुड़ गया.", "Power patch added to your account.")) }            val pPa = prices["patch_gems"] ?: 20
+            btn(L.tr("पावर पैच, $pPw गेम रुपये (पूरी रेस में असर: पंचर या दुर्घटना)", "Power Patch, $pPw game rupees (lasts the whole race: puncture or accident)")) { simpleBuy("/api/power_patch/buy", JSONObject().put("qty", 1), L.tr("पावर पैच आपके खाते में जुड़ गया.", "Power patch added to your account.")) }
+            val pPa = prices["patch_gems"] ?: 20
             btn(L.tr("दुर्घटना पैच, $pPa Gems (एक बार इस्तेमाल)", "Accident Patch, $pPa Gems (single use)")) { simpleBuy("/api/patch/buy", JSONObject().put("qty", 1), L.tr("दुर्घटना पैच मिल गया.", "Accident Patch added.")) }
         }
         text(L.tr("प्रोमो कोड", "Promo code"), 20f, true)
