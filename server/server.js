@@ -70,7 +70,7 @@ function createApp(store, hub, opts = {}) {
   const FUEL = { standard: 50, heavy: 900 };
   const VIP_PRICE_DEFAULT = 50000;
   async function vipPrice() { return Number((JSON.parse((await store.getSetting('vehicleConfig')) || '{}')[VIP_ID] || {}).price) || VIP_PRICE_DEFAULT; }
-  const VEHICLE_DEFAULTS = { veh_car_petrol: { price: 100000, label: 'Petrol car, 400 km/h' }, bike_nimble: { price: 0, label: 'Nimble bike', free: true }, veh_bike_sprint: { price: 1000, label: 'Sprint bike' }, veh_bike_cruiser: { price: 1000, label: 'Cruiser bike' }, veh_car_sedan: { price: 1000, label: 'Sedan car' }, veh_car_sport: { price: 1000, label: 'Sport car' }, veh_car_heavy: { price: 1000, label: 'Heavy car' } };
+  const VEHICLE_DEFAULTS = { veh_car_petrol: { price: 100000, label: 'VIP car, 400 km/h' }, bike_nimble: { price: 0, label: 'Nimble bike', free: true }, veh_bike_sprint: { price: 1000, label: 'Sprint bike' }, veh_bike_cruiser: { price: 1000, label: 'Cruiser bike' }, veh_car_sedan: { price: 1000, label: 'Sedan car' }, veh_car_sport: { price: 1000, label: 'Sport car' }, veh_car_heavy: { price: 1000, label: 'Heavy car' } };
   async function getVehicleConfig() { return { ...VEHICLE_DEFAULTS, ...JSON.parse((await store.getSetting('vehicleConfig')) || '{}') }; }
   async function getPrices() { const c = await getVehicleConfig(); const out = { ...DEFAULT_PRICES, ...JSON.parse((await store.getSetting('prices')) || '{}') }; for (const [k, v] of Object.entries(c)) if (!v.free) out[k] = v.price; return out; }
   async function raceSetup(uid, v) {
@@ -253,11 +253,28 @@ function createApp(store, hub, opts = {}) {
   async function sendReport(label) {
     if (!admin) return;
     await loadStats();
+    let hist = null;
+    try {
+      const all = await store.listUsers(100000);
+      const now = Date.now();
+      hist = { total: all.length, minors: 0, telegram: 0, google: 0, pending: 0, banned: 0, suspended: 0, verified: 0 };
+      for (const u of all) {
+        if (u.minor) hist.minors++;
+        if (u.tgChat) hist.telegram++;
+        if (u.googleSub) hist.google++;
+        if (u.approvalPending) hist.pending++;
+        if (u.banned) hist.banned++;
+        if (u.suspendedUntil && u.suspendedUntil > now) hist.suspended++;
+        if (u.official) hist.verified++;
+      }
+    } catch (e) { hist = null; }
     const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
     const top = (o, n) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => k + ': ' + v).join(', ') || 'none';
     const lines = [
       'Blind Hub ' + label + ' report (IST ' + istText(Date.now()) + ')',
       'Counting since: ' + istText(stats.since) + ' IST',
+      ...(hist ? ['Whole database, all accounts from the start: total ' + hist.total + ', minors ' + hist.minors + ', Telegram linked ' + hist.telegram + ', Google linked ' + hist.google + ', pending approval ' + hist.pending + ', banned ' + hist.banned + ', suspended now ' + hist.suspended + ', verified ' + hist.verified] : ['Whole database history: could not be read right now.']),
+      'Device and Android stats are counted from the time they were first recorded (not for old accounts).',
       'Accounts created: ' + sum(stats.signups),
       ...Object.entries(stats.signups).map(([k, v]) => '  ' + k + ': ' + v),
       'Top devices: ' + top(stats.devices, 5),
@@ -321,7 +338,7 @@ function createApp(store, hub, opts = {}) {
       return res.end(html);
     }
 
-    if (path === '/api/ping') return send(res, 200, { ok: true, t: Date.now(), store: store.kind, version: '2.4.4', latestCode: Number(process.env.LATEST_CODE) || 244, minOnlineCode: Number(process.env.MIN_ONLINE_CODE) || 240, apkUrl: process.env.APK_URL || 'https://github.com/smartboyhacker66-stack/blind-/releases/latest' });
+    if (path === '/api/ping') return send(res, 200, { ok: true, t: Date.now(), store: store.kind, version: '2.4.4', latestCode: Number(process.env.LATEST_CODE) || 244, minOnlineCode: Number(process.env.MIN_ONLINE_CODE) || 240, apkUrl: process.env.APK_URL || 'https://github.com/smartboyhacker66-stack/blind-/releases/latest', updateVersion: process.env.UPDATE_VERSION || '', updateReadyAt: process.env.UPDATE_READY_AT || '' });
 
     if (admin && req.method === 'POST' && path === `/tg/${admin.secret}`) {
       if (req.headers['x-telegram-bot-api-secret-token'] !== admin.secret) return send(res, 403, { error: 'forbidden' });
