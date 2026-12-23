@@ -720,7 +720,7 @@ function createApp(store, hub, opts = {}) {
       const year = Math.floor(Number(body.birthYear) || 0);
       const nowY = new Date().getFullYear();
       if (year < 1900 || year > nowY) return send(res, 400, { error: 'bad_birth' });
-      const minor = nowY - year < 13;
+      const minor = nowY - year < 18;
       const guardian = String(body.guardian || '').trim().slice(0, 40);
       if (minor && guardian.length < 3) return send(res, 400, { error: 'guardian_needed' });
       const rec = await store.getUser(user.id);
