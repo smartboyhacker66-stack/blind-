@@ -76,8 +76,20 @@ class RaceActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun lenM(): Int = prefs.getInt("race_len", 1500).let { if (it in lengths) it else 1500 }
     private fun vehName(id: String): String = vehicles.firstOrNull { it.id == id }?.let { L.tr(it.hi, it.en) } ?: id
 
+    private fun syncOwnedItems() {
+        if (Net.token == null) return
+        Net.bg({ Net.call("GET", "/api/me") }, { r ->
+            if (!destroyed && r.ok && r.json != null) {
+                val ow = r.json.optJSONArray("owned")
+                val items = ArrayList<String>()
+                if (ow != null) for (i in 0 until ow.length()) items.add(ow.getString(i))
+                prefs.edit().putString("owned_items", items.joinToString(",")).apply()
+            }
+        })
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        syncOwnedItems()
         Sfx.init(this)
         Net.init(this)
         content = LinearLayout(this)
@@ -227,7 +239,7 @@ private fun say(text: String, flush: Boolean = true) {
             val list = allowedVehicles()
             val next = list[(list.indexOf(veh()) + 1) % list.size]
             prefs.edit().putString("race_vehicle", next.id).apply()
-            Sfx.play(if (next.id == "vip_super_bike") "train_motor" else "veh_${next.id}", 0.6f)
+            Sfx.play("eng_${next.id}", 0.6f)
             screenMenu()
         }
         button(L.tr("खिलाड़ी: ${maxP()}. बदलने के लिए दबाएँ", "Players: ${maxP()}. Press to change"), "fx") {
@@ -483,7 +495,7 @@ private fun say(text: String, flush: Boolean = true) {
         if (vehId == engineVeh && engine != 0) return
         Sfx.stop(engine)
         engineVeh = vehId
-        engine = Sfx.playLoopRate(when (vehId) { "vip_super_bike" -> "vip_bike"; "car_petrol" -> "petrol_car"; else -> "veh_$vehId" }, 0f, 0.6f)
+        engine = Sfx.playLoopRate("eng_$vehId", 0f, 0.6f)
     }
 
     private fun stopEngine() {
