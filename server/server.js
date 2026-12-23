@@ -15,12 +15,15 @@ function makeCtl(store, banned = new Set(), hub = null) {
   const linkCodes = new Map();
   return {
     linkCodes,
+    resetApproved: new Map(),
     botName: '',
     async linkTelegram(code, chatId, username) {
       const key = String(code).toUpperCase();
-      const c = linkCodes.get(key);
+      let c = linkCodes.get(key);
+      if (!c) { try { const raw = await store.getSetting('lk_' + key); if (raw) c = JSON.parse(raw); } catch (e) { c = null; } }
       if (!c || c.exp < Date.now()) return null;
       linkCodes.delete(key);
+      await store.setSetting('lk_' + key, '').catch(() => {});
       const patch = { tgChat: String(chatId) };
       const tg = String(username || '').replace(/^@/, '');
       if (/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(tg)) patch.tgUsername = tg;
@@ -293,7 +296,7 @@ function createApp(store, hub, opts = {}) {
       const nowYear = new Date().getFullYear();
       if (!birthYear || birthYear < nowYear - 120 || birthYear > nowYear) return send(res, 400, { error: 'bad_birth' });
       if (nowYear - birthYear < 13) return send(res, 403, { error: 'too_young' });
-      const minor = birthYear > 0 && (nowYear - birthYear) < 13;
+      const minor = birthYear > 0 && (nowYear - birthYear) < 18;
       if (minor && guardian.length < 3) return send(res, 400, { error: 'guardian_needed' });
       if (reservedName(name)) return send(res, 403, { error: 'reserved_name' });
       const nameLower = auth.nameKey(name);
@@ -309,7 +312,7 @@ function createApp(store, hub, opts = {}) {
         birthYear, minor, guardian: minor ? guardian : '', nameLower, consent: minor ? 'none' : 'na', tgUsername, approvalPending: needApproval });
       const token = await newSession(id);
       users.set(id, { id, name, minor, consent: minor ? 'none' : 'na', pending: needApproval });
-      if (admin) admin.notifyAdmin(`नया खाता बना: ${name}`);
+      if (admin) admin.notifyAdmin('New account: ' + name, needApproval ? [[{ text: 'Approve', callback_data: 'ap_ok:' + id }, { text: 'Reject', callback_data: 'ap_no:' + id }]] : null);
       return send(res, 200, { id, name, token, wins: 0, losses: 0, level: 1, minor, consent: minor ? 'none' : 'na' });
     }
 
@@ -419,6 +422,9 @@ function createApp(store, hub, opts = {}) {
     if (path === '/api/password/forgot' && req.method === 'POST') {
       if (limited(ip + ':forgot', 10, 3600000)) return send(res, 429, { error: 'too_many' });
       const rec = await store.getUserByName(auth.nameKey(body.username || ''));
+      if (rec && !rec.tgChat && admin && !limited(rec.id + ':pr', 1, 600000)) {
+        admin.notifyAdmin('Password reset request: ' + rec.name, [[{ text: 'Approve reset', callback_data: 'pr_ok:' + rec.id }, { text: 'Reject', callback_data: 'pr_no:' + rec.id }]]);
+      }
       if (rec && rec.tgChat && admin && !limited(rec.id + ':fcode', 1, 60000)) {
         const code = String(Math.floor(100000 + Math.random() * 900000));
         resetCodes.set(rec.id, { hash: crypto.createHash('sha256').update(code).digest('hex'), exp: Date.now() + 600000, tries: 0 });
@@ -431,10 +437,12 @@ function createApp(store, hub, opts = {}) {
       if (limited(ip + ':reset', 20, 3600000)) return send(res, 429, { error: 'too_many' });
       const rec = await store.getUserByName(auth.nameKey(body.username || ''));
       const c = rec && resetCodes.get(rec.id);
-      if (!rec || !c || c.exp < Date.now() || c.tries >= 5) return send(res, 400, { error: 'bad_code' });
+      const ap = rec && ctl.resetApproved.get(rec.id);
+      const approvedOk = !!(ap && ap.exp > Date.now());
+      if (!rec || (!approvedOk && (!c || c.exp < Date.now() || c.tries >= 5))) return send(res, 400, { error: 'bad_code' });
       if (!auth.validatePassword(body.newPassword)) return send(res, 400, { error: 'bad_password' });
-      if (crypto.createHash('sha256').update(String(body.code || '')).digest('hex') !== c.hash) { c.tries += 1; return send(res, 400, { error: 'bad_code' }); }
-      resetCodes.delete(rec.id);
+      if (!approvedOk && crypto.createHash('sha256').update(String(body.code || '')).digest('hex') !== c.hash) { c.tries += 1; return send(res, 400, { error: 'bad_code' }); }
+      resetCodes.delete(rec.id); ctl.resetApproved.delete(rec.id);
       const pw = auth.hashPassword(body.newPassword);
       await store.updateUser(rec.id, { salt: pw.salt, hash: pw.hash });
       await store.deleteSessionsOf(rec.id);
@@ -872,6 +880,7 @@ function createApp(store, hub, opts = {}) {
       let code = '';
       for (let i = 0; i < 6; i++) code += alpha[crypto.randomInt(alpha.length)];
       ctl.linkCodes.set(code, { id: user.id, exp: Date.now() + 900000 });
+      await store.setSetting('lk_' + code, JSON.stringify({ id: user.id, exp: Date.now() + 900000 })).catch(() => {});
       const bot = ctl.botName || '';
       return send(res, 200, { code, bot, url: bot ? `https://t.me/${bot}?start=link_${code}` : 'https://t.me/' });
     }
