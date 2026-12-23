@@ -51,7 +51,7 @@ function createApp(store, hub, opts = {}) {
   const adminPanelToken = opts.adminToken !== undefined ? opts.adminToken : (process.env.ADMIN_PANEL_TOKEN || '');
   const makeInvoice = () => 'BITS-INV-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
   const FREE_VEHICLES = ['bike_nimble'];
-  const DEFAULT_PRICES = { engine_fast: 3000, engine_heavy: 3000, engine_super: 5000, veh_bike_sprint: 1000, veh_bike_cruiser: 1000, veh_car_sedan: 1000, veh_car_heavy: 1000, veh_car_sport: 1000, name_verify: 300, gem_pack: 500, golden_1: 30, golden_5: 150, patch_gems: 20, puncture_patch: 40 };
+  const DEFAULT_PRICES = { engine_fast: 3000, engine_heavy: 3000, engine_super: 5000, veh_bike_sprint: 1000, veh_bike_cruiser: 1000, veh_car_sedan: 1000, veh_car_heavy: 1000, veh_car_sport: 1000, name_verify: 300, gem_pack: 500, golden_1: 30, golden_5: 150, patch_gems: 20, puncture_patch: 40, power_patch: 1000 };
   // Telegram यूज़रनेम: 5-32 अक्षर, अंक या _, @ के साथ या बिना
   const normTg = (v) => { const t = String(v || '').trim().replace(/^@/, ''); return /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(t) ? t : ''; };
   const squash = (n) => String(n || '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -821,7 +821,18 @@ function createApp(store, hub, opts = {}) {
     }
 
     // पंचर पैच: गेम रुपये से ख़रीदते हैं (40), एक बार इस्तेमाल
-    if (path === '/api/puncture/buy' && req.method === 'POST') {
+    if (path === '/api/power_patch/buy' && req.method === 'POST') {
+      const qty = Math.max(1, Math.min(5, Math.floor(Number(body.qty) || 1)));
+      const cost = (await getPrices()).power_patch * qty;
+      const rec = await store.getUser(user.id);
+      const bal = await store.getBalance(user.id);
+      if (bal === null || bal < cost) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: cost });
+      const nb = await store.adjustBalance(user.id, -cost);
+      const pr = await recordPurchase(rec, `power_patch x${qty}`, cost);
+      const powerPatches = ((rec && rec.powerPatches) || 0) + qty;
+      await store.updateUser(user.id, { powerPatches, history: pr.hist });
+      return send(res, 200, { ok: true, balance: nb, powerPatches, invoice: pr.invoice });
+    }    if (path === '/api/puncture/buy' && req.method === 'POST') {
       const qty = Math.max(1, Math.min(5, Math.floor(Number(body.qty) || 1)));
       const cost = (await getPrices()).puncture_patch * qty;
       const rec = await store.getUser(user.id);
@@ -1077,7 +1088,15 @@ function createApp(store, hub, opts = {}) {
       await store.updateUser(user.id, { punctures: left });
       return send(res, 200, { ok: true, forMs: r.forMs, left });
     }
-    if (path === '/api/race/input' && req.method === 'POST') return reply(race.input(user.id, body));
+    if (path === '/api/race/powerpatch' && req.method === 'POST') {
+      const rec = await store.getUser(user.id);
+      if (!rec || !(rec.powerPatches > 0)) return send(res, 403, { error: 'no_power_patch' });
+      const r = race.powerPatch(user.id, body.target, String(body.mode || ''));
+      if (r.error) return send(res, r.error === 'no_target' ? 404 : 409, { error: r.error });
+      const left = rec.powerPatches - 1;
+      await store.updateUser(user.id, { powerPatches: left });
+      return send(res, 200, { ok: true, mode: r.mode, left });
+    }    if (path === '/api/race/input' && req.method === 'POST') return reply(race.input(user.id, body));
     if (path === '/api/race/leave' && req.method === 'POST') { race.leave(user.id); return send(res, 200, { ok: true }); }
 
     if (path === '/api/flight/reward' && req.method === 'POST') {
@@ -1191,7 +1210,7 @@ function createApp(store, hub, opts = {}) {
 
     if (path === '/api/me') {
       const rec = await store.getUser(user.id);
-      return send(res, 200, { gems: (rec && rec.gems) || 0, patches: (rec && rec.patches) || 0, punctures: (rec && rec.punctures) || 0, golden: !!(rec && rec.goldenUntil > Date.now()), goldenUntil: (rec && rec.goldenUntil) || 0, nameVerified: !!(rec && rec.nameVerified), paymentId: (rec && rec.paymentId) || '', hasPin: !!(rec && rec.payHash), verified: !!(rec && rec.official), telegramUsername: (rec && rec.tgUsername) || '', needTelegram: !(rec && rec.tgUsername), nameChangeInDays: Math.max(0, Math.ceil((((rec && rec.nameChangedAt) || 0) + 864000000 - Date.now()) / 86400000)), owned: (rec && rec.owned) || [], minor: !!(rec && rec.minor), consent: (rec && rec.consent) || 'na', telegram: !!(rec && rec.tgChat), inbox: (rec && rec.inbox) || [], id: user.id, name: user.name, balance: (rec && typeof rec.balance === 'number') ? rec.balance : START_BALANCE, wins: (rec && rec.wins) || 0, losses: (rec && rec.losses) || 0, level: levelOf(rec && rec.wins) });
+      return send(res, 200, { gems: (rec && rec.gems) || 0, patches: (rec && rec.patches) || 0, punctures: (rec && rec.punctures) || 0, golden: !!(rec && rec.goldenUntil > Date.now()), goldenUntil: (rec && rec.goldenUntil) || 0, nameVerified: !!(rec && rec.nameVerified), paymentId: (rec && rec.paymentId) || '', hasPin: !!(rec && rec.payHash), verified: !!(rec && rec.official), telegramUsername: (rec && rec.tgUsername) || '', needTelegram: !(rec && rec.tgUsername), nameChangeInDays: Math.max(0, Math.ceil((((rec && rec.nameChangedAt) || 0) + 864000000 - Date.now()) / 86400000)), owned: (rec && rec.owned) || [], powerPatches: (rec && rec.powerPatches) || 0, minor: !!(rec && rec.minor), consent: (rec && rec.consent) || 'na', telegram: !!(rec && rec.tgChat), inbox: (rec && rec.inbox) || [], id: user.id, name: user.name, balance: (rec && typeof rec.balance === 'number') ? rec.balance : START_BALANCE, wins: (rec && rec.wins) || 0, losses: (rec && rec.losses) || 0, level: levelOf(rec && rec.wins) });
     }
     if (path === '/api/balance' && req.method === 'GET') return send(res, 200, { balance: await store.getBalance(user.id) });
     // खेल का जुर्माना/इनाम. सीमाएँ: जुर्माना <= 20000, इनाम <= 1000 और इनाम की गति 20 सेकंड में एक.
