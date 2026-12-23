@@ -51,7 +51,7 @@ function createApp(store, hub, opts = {}) {
   const adminPanelToken = opts.adminToken !== undefined ? opts.adminToken : (process.env.ADMIN_PANEL_TOKEN || '');
   const makeInvoice = () => 'BITS-INV-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
   const FREE_VEHICLES = ['bike_nimble'];
-  const DEFAULT_PRICES = { engine_fast: 3000, engine_heavy: 3000, engine_super: 5000, veh_bike_sprint: 1000, veh_bike_cruiser: 1000, veh_car_sedan: 1000, veh_car_heavy: 1000, veh_car_sport: 1000, name_verify: 300, gem_pack: 500, golden_1: 30, golden_5: 150, patch_gems: 20, puncture_patch: 40, power_patch: 1000 };
+  const DEFAULT_PRICES = { engine_fast: 3000, engine_heavy: 3000, engine_super: 5000, veh_bike_sprint: 1000, veh_bike_cruiser: 1000, veh_car_sedan: 1000, veh_car_heavy: 1000, veh_car_sport: 1000, name_verify: 300, gem_pack: 500, golden_1: 30, golden_5: 150, patch_gems: 20, puncture_patch: 40, power_patch: 1000, location_patch: 58 };
   // Telegram यूज़रनेम: 5-32 अक्षर, अंक या _, @ के साथ या बिना
   const normTg = (v) => { const t = String(v || '').trim().replace(/^@/, ''); return /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(t) ? t : ''; };
   const squash = (n) => String(n || '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -838,6 +838,67 @@ function createApp(store, hub, opts = {}) {
     }
 
     // पंचर पैच: गेम रुपये से ख़रीदते हैं (40), एक बार इस्तेमाल
+    if (path === '/api/location_patch/buy' && req.method === 'POST') {
+      const qty = Math.max(1, Math.min(5, Math.floor(Number(body.qty) || 1)));
+      const cost = (await getPrices()).location_patch * qty;
+      const rec = await store.getUser(user.id);
+      const bal = await store.getBalance(user.id);
+      if (bal === null || bal < cost) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: cost });
+      const nb = await store.adjustBalance(user.id, -cost);
+      const pr = await recordPurchase(rec, `location_patch x${qty}`, cost);
+      const locationPatches = ((rec && rec.locationPatches) || 0) + qty;
+      await store.updateUser(user.id, { locationPatches, history: pr.hist });
+      return send(res, 200, { ok: true, balance: nb, locationPatches, invoice: pr.invoice });
+    }
+    if (path === '/api/gift/create' && req.method === 'POST') {
+      const GIFT_ITEMS = ['power_patch', 'puncture_patch', 'location_patch'];
+      const prices = await getPrices();
+      const list = Array.isArray(body.items) ? body.items.slice(0, 5) : [];
+      const want = {}; let cost = 0;
+      for (const it of list) {
+        const id = String((it && it.id) || '');
+        if (!GIFT_ITEMS.includes(id)) return send(res, 400, { error: 'bad_item' });
+        const q = Math.max(1, Math.min(5, Math.floor(Number(it.qty) || 1)));
+        want[id] = (want[id] || 0) + q; cost += prices[id] * q;
+      }
+      if (!cost) return send(res, 400, { error: 'empty' });
+      const rec = await store.getUser(user.id);
+      const bal = await store.getBalance(user.id);
+      if (bal === null || bal < cost) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: cost });
+      let code;
+      do { code = String(Math.floor(100000 + Math.random() * 900000)); } while (await store.getSetting('gift_' + code));
+      const nb = await store.adjustBalance(user.id, -cost);
+      const pr = await recordPurchase(rec, 'gift ' + Object.entries(want).map(([k, v]) => k + ' x' + v).join(', '), cost);
+      await store.setSetting('gift_' + code, JSON.stringify({ items: want, from: user.id, exp: Date.now() + 7 * 86400000, used: false }));
+      return send(res, 200, { ok: true, code, cost, balance: nb, days: 7, invoice: pr.invoice });
+    }
+    if (path === '/api/gift/redeem' && req.method === 'POST') {
+      const code = String(body.code || '').replace(/\D/g, '').slice(0, 6);
+      if (code.length !== 6) return send(res, 400, { error: 'bad_code' });
+      const raw = await store.getSetting('gift_' + code);
+      if (!raw) return send(res, 404, { error: 'not_found' });
+      const g = JSON.parse(raw);
+      if (g.used || g.exp < Date.now()) return send(res, 410, { error: 'expired_or_used' });
+      if (g.from === user.id) return send(res, 409, { error: 'own_gift' });
+      const rec = await store.getUser(user.id);
+      const upd = {};
+      for (const [k, v] of Object.entries(g.items || {})) {
+        if (k === 'power_patch') upd.powerPatches = ((rec && rec.powerPatches) || 0) + v;
+        else if (k === 'puncture_patch') upd.punctures = ((rec && rec.punctures) || 0) + v;
+        else if (k === 'location_patch') upd.locationPatches = ((rec && rec.locationPatches) || 0) + v;
+      }
+      await store.updateUser(user.id, upd);
+      await store.setSetting('gift_' + code, JSON.stringify({ ...g, used: true, usedAt: Date.now() }));
+      return send(res, 200, { ok: true, items: g.items });
+    }
+    if (path === '/api/race/locpatch' && req.method === 'POST') {
+      const rec = await store.getUser(user.id);
+      if (!rec || !(rec.locationPatches > 0)) return send(res, 403, { error: 'no_location_patch' });
+      const r = race.locationPatch(user.id, body.target, body.at);
+      if (r.error) return send(res, r.error === 'no_target' ? 404 : 409, { error: r.error });
+      await store.updateUser(user.id, { locationPatches: rec.locationPatches - 1 });
+      return send(res, 200, { ok: true, pos: r.pos, left: rec.locationPatches - 1 });
+    }
     if (path === '/api/power_patch/buy' && req.method === 'POST') {
       const qty = Math.max(1, Math.min(5, Math.floor(Number(body.qty) || 1)));
       const cost = (await getPrices()).power_patch * qty;
@@ -1227,7 +1288,7 @@ function createApp(store, hub, opts = {}) {
 
     if (path === '/api/me') {
       const rec = await store.getUser(user.id);
-      return send(res, 200, { gems: (rec && rec.gems) || 0, patches: (rec && rec.patches) || 0, punctures: (rec && rec.punctures) || 0, golden: !!(rec && rec.goldenUntil > Date.now()), goldenUntil: (rec && rec.goldenUntil) || 0, nameVerified: !!(rec && rec.nameVerified), paymentId: (rec && rec.paymentId) || '', hasPin: !!(rec && rec.payHash), verified: !!(rec && rec.official), telegramUsername: (rec && rec.tgUsername) || '', needTelegram: !(rec && rec.tgUsername), nameChangeInDays: Math.max(0, Math.ceil((((rec && rec.nameChangedAt) || 0) + 864000000 - Date.now()) / 86400000)), owned: (rec && rec.owned) || [], powerPatches: (rec && rec.powerPatches) || 0, minor: !!(rec && rec.minor), consent: (rec && rec.consent) || 'na', telegram: !!(rec && rec.tgChat), inbox: (rec && rec.inbox) || [], id: user.id, name: user.name, balance: (rec && typeof rec.balance === 'number') ? rec.balance : START_BALANCE, wins: (rec && rec.wins) || 0, losses: (rec && rec.losses) || 0, level: levelOf(rec && rec.wins) });
+      return send(res, 200, { gems: (rec && rec.gems) || 0, patches: (rec && rec.patches) || 0, punctures: (rec && rec.punctures) || 0, golden: !!(rec && rec.goldenUntil > Date.now()), goldenUntil: (rec && rec.goldenUntil) || 0, nameVerified: !!(rec && rec.nameVerified), paymentId: (rec && rec.paymentId) || '', hasPin: !!(rec && rec.payHash), verified: !!(rec && rec.official), telegramUsername: (rec && rec.tgUsername) || '', needTelegram: !(rec && rec.tgUsername), nameChangeInDays: Math.max(0, Math.ceil((((rec && rec.nameChangedAt) || 0) + 864000000 - Date.now()) / 86400000)), owned: (rec && rec.owned) || [], powerPatches: (rec && rec.powerPatches) || 0, locationPatches: (rec && rec.locationPatches) || 0, minor: !!(rec && rec.minor), consent: (rec && rec.consent) || 'na', telegram: !!(rec && rec.tgChat), inbox: (rec && rec.inbox) || [], id: user.id, name: user.name, balance: (rec && typeof rec.balance === 'number') ? rec.balance : START_BALANCE, wins: (rec && rec.wins) || 0, losses: (rec && rec.losses) || 0, level: levelOf(rec && rec.wins) });
     }
     if (path === '/api/balance' && req.method === 'GET') return send(res, 200, { balance: await store.getBalance(user.id) });
     // खेल का जुर्माना/इनाम. सीमाएँ: जुर्माना <= 20000, इनाम <= 1000 और इनाम की गति 20 सेकंड में एक.

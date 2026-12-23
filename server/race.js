@@ -106,6 +106,21 @@ class Race {
   }
 
   // पंचर पैच: Golden Pass से भी नहीं रुकता. सामने वाले की गति कुछ देर के लिए बहुत घट जाती है.
+  locationPatch(userId, targetName, at, now = this.now()) {
+    const room = this._room(userId); if (!room) return { error: 'not_found' };
+    this._advance(room, now);
+    const tid = this.targetId(userId, targetName);
+    const me = room.players.find((p) => p.id === userId);
+    if (!tid || tid === userId || me.left || me.finished || me.crashed) return { error: 'no_target' };
+    const t = room.players.find((p) => p.id === tid);
+    if (!t || t.left || t.finished) return { error: 'no_target' };
+    const pos = Math.max(1, Math.min(room.length - 1, Math.round(Number(at) || 0)));
+    room.mines = room.mines || [];
+    room.mines.push({ owner: userId, target: tid, pos, done: false });
+    this._ev(room, 'location_patch', userId, { to: tid });
+    return { ok: true, pos };
+  }
+
   powerPatch(userId, targetName, mode, now = this.now()) {
     const room = this._room(userId); if (!room) return { error: 'not_found' };
     this._advance(room, now);
@@ -294,6 +309,14 @@ class Race {
         if (p.pos >= room.length && !p.finished) {
           p.finished = true; p.time = Math.round((t - room.startAt) / 100) / 10; p.pos = room.length;
           if (!room.winner) { room.winner = p.id; room.firstFinishAt = t; this._ev(room, 'finish', p.id); }
+        }
+      }
+      if (room.mines && room.mines.length) {
+        for (const mn of room.mines) {
+          if (mn.done) continue;
+          const tp = room.players.find((x) => x.id === mn.target);
+          if (!tp || tp.finished || tp.left) { mn.done = true; continue; }
+          if (tp.pos >= mn.pos) { mn.done = true; tp.crashed = true; tp.left = true; tp.v = 0; tp.destroyed = PARTS.slice(); this._ev(room, 'engine_blast', mn.owner, { to: tp.id, parts: PARTS.slice() }); }
         }
       }
       if (room.accidents && room.accidents.length) {

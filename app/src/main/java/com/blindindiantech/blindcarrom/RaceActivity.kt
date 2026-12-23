@@ -342,6 +342,7 @@ private fun say(text: String, flush: Boolean = true) {
         button(L.tr("दुर्घटना पैच इस्तेमाल करें", "Use Accident Patch"), "shoot") { pickPatchTarget() }
         button(L.tr("पंचर पैच इस्तेमाल करें", "Use Puncture Patch"), "shoot") { pickPunctureTarget() }
         button(L.tr("पावर पैच इस्तेमाल करें", "Use Power Patch"), "shoot") { pickPowerPatchTarget() }
+        button(L.tr("लोकेशन पैच लगाएँ", "Use Location Patch"), "shoot") { pickLocationPatch() }
         button(L.tr("स्थिति सुनें", "Hear status"), "info") { say(statusView?.text?.toString() ?: "", true) }
         button(L.tr("रेस छोड़ें", "Leave the race"), "exit") { leaveAndClose() }
         pollLoop()
@@ -361,6 +362,33 @@ private fun say(text: String, flush: Boolean = true) {
                         else -> L.tr("पैच नहीं लग पाया.", "The patch could not be applied.")
                     }, false)
                 })
+            }
+            .setNegativeButton(L.tr("रद्द", "Cancel"), null)
+            .show()
+    }
+
+    private fun pickLocationPatch() {
+        if (lastOthers.isEmpty()) { say(L.tr("अभी कोई दूसरा खिलाड़ी रेस में नहीं है.", "No other player is in the race right now."), false); return }
+        val len = lenM()
+        val spots = arrayOf<CharSequence>(L.tr("फ़िनिश लाइन से 5 मीटर पहले", "5 m before the finish"), L.tr("रेस के बीच में", "Middle of the race"), L.tr("शुरू से 500 मीटर", "500 m from the start"))
+        val posFor = intArrayOf(len - 5, len / 2, 500)
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(L.tr("किसकी बाइक पर लोकेशन पैच?", "Whose bike gets the location patch?"))
+            .setItems(lastOthers.toTypedArray()) { _, i ->
+                val nm = lastOthers[i]
+                androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle(L.tr("कहाँ?", "Where?"))
+                    .setItems(spots) { _, k ->
+                        Net.bg({ Net.call("POST", "/api/race/locpatch", JSONObject().put("target", nm).put("at", posFor[k])) }, { r ->
+                            if (!destroyed) say(when {
+                                r.ok -> L.tr("लोकेशन पैच लग गया.", "Location patch placed.")
+                                r.error == "no_location_patch" -> L.tr("आपके पास लोकेशन पैच नहीं है.", "You have no location patch.")
+                                else -> L.tr("लोकेशन पैच नहीं लगा.", "Could not place the location patch.")
+                            }, false)
+                        })
+                    }
+                    .setNegativeButton(L.tr("रद्द", "Cancel"), null)
+                    .show()
             }
             .setNegativeButton(L.tr("रद्द", "Cancel"), null)
             .show()
