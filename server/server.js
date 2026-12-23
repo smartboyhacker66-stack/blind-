@@ -225,10 +225,71 @@ function createApp(store, hub, opts = {}) {
     return BAN_BODY;
   }
 
+  // ---- Weekly Telegram report (IST) ----
+  const IST_OFFSET = 330 * 60000;
+  const STATS_KEY = 'stats_v1';
+  let stats = null;
+  async function loadStats() {
+    if (stats) return stats;
+    try { stats = JSON.parse((await store.getSetting(STATS_KEY)) || 'null'); } catch (e) { stats = null; }
+    if (!stats) stats = { since: Date.now(), signups: {}, devices: {}, androids: {} };
+    return stats;
+  }
+  async function saveStats() { if (stats) { try { await store.setSetting(STATS_KEY, JSON.stringify(stats)); } catch (e) { /* ignore */ } } }
+  function bump(map, key) { map[key] = (map[key] || 0) + 1; }
+  function recordSignup(kind, minor) {
+    if (!stats) return;
+    bump(stats.signups, kind + (minor ? '_13_to_17' : '_18_plus'));
+  }
+  function recordDevice(raw) {
+    if (!stats) return;
+    const parts = String(raw).split('|');
+    const model = (parts[0] || 'unknown').replace(/[^\x20-\x7E]/g, '').slice(0, 40) || 'unknown';
+    const android = (parts[1] || '?').replace(/[^0-9.]/g, '').slice(0, 10) || '?';
+    bump(stats.devices, model);
+    bump(stats.androids, 'Android ' + android);
+  }
+  function istText(ms) { return new Date(ms + IST_OFFSET).toISOString().slice(0, 16).replace('T', ' '); }
+  async function sendReport(label) {
+    if (!admin) return;
+    await loadStats();
+    const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+    const top = (o, n) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => k + ': ' + v).join(', ') || 'none';
+    const lines = [
+      'Blind Hub ' + label + ' report (IST ' + istText(Date.now()) + ')',
+      'Counting since: ' + istText(stats.since) + ' IST',
+      'Accounts created: ' + sum(stats.signups),
+      ...Object.entries(stats.signups).map(([k, v]) => '  ' + k + ': ' + v),
+      'Top devices: ' + top(stats.devices, 5),
+      'Android versions: ' + top(stats.androids, 5),
+      'No user names, IDs or locations are included.'
+    ];
+    await admin.notifyAdmin(lines.join('\n'));
+    await saveStats();
+  }
+  loadStats().then(async () => {
+    const rev = process.env.RENDER_GIT_COMMIT || process.env.LATEST_CODE || 'dev';
+    const last = await store.getSetting('deployed_rev').catch(() => null);
+    if (last !== rev) {
+      await store.setSetting('deployed_rev', rev).catch(() => {});
+      setTimeout(() => { sendReport('after update').catch(() => {}); }, 30000);
+    }
+  }).catch(() => {});
+  let lastWeeklyDay = '';
+  setInterval(() => {
+    const d = new Date(Date.now() + IST_OFFSET);
+    const day = d.toISOString().slice(0, 10);
+    if (d.getUTCDay() === 1 && d.getUTCHours() === 9 && lastWeeklyDay !== day) {
+      lastWeeklyDay = day;
+      sendReport('weekly').catch(() => {});
+    }
+  }, 60000);
+  setInterval(() => { saveStats().catch(() => {}); }, 5 * 60000);
   async function handle(req, res) {
     const url = new URL(req.url, 'http://x');
     const path = url.pathname;
     const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').toString().split(',')[0].trim();
+    if (req.headers['x-device']) recordDevice(req.headers['x-device']);
 
     if (path === '/' ) { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Blind Carrom server is running'); }
     if (path === '/api/vehicles' && req.method === 'GET') { const v = await getVehicleConfig(); delete v[VIP_ID]; return send(res, 200, { vehicles: v }); }
@@ -313,6 +374,7 @@ function createApp(store, hub, opts = {}) {
       const token = await newSession(id);
       users.set(id, { id, name, minor, consent: minor ? 'none' : 'na', pending: needApproval });
       if (admin) admin.notifyAdmin('New account: ' + name, needApproval ? [[{ text: 'Approve', callback_data: 'ap_ok:' + id }, { text: 'Reject', callback_data: 'ap_no:' + id }]] : null);
+      recordSignup(needApproval ? 'approval' : 'telegram', minor);
       return send(res, 200, { id, name, token, wins: 0, losses: 0, level: 1, minor, consent: minor ? 'none' : 'na' });
     }
 
