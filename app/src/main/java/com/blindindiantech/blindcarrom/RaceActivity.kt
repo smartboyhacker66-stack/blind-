@@ -30,7 +30,8 @@ class RaceActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         Veh("car_sedan", "सेडान कार", "Sedan car", "संतुलित", "balanced"),
         Veh("car_sport", "स्पोर्ट कार", "Sport car", "सबसे तेज़ कार, तेज़ मोड़ पर फिसलती", "fastest car, slides on sharp curves"),
         Veh("car_heavy", "भारी कार", "Heavy car", "धीमी, पर मोड़ और ब्रेक में मज़बूत", "slower, strong in curves and braking"),
-        Veh("vip_super_bike", "VIP सुपर बाइक", "VIP super bike", "सबसे तेज़, सिर्फ़ भारी ईंधन से", "fastest, runs on heavy fuel only")
+        Veh("vip_super_bike", "VIP सुपर बाइक", "VIP super bike", "सबसे तेज़, सिर्फ़ भारी ईंधन से", "fastest, runs on heavy fuel only"),
+        Veh("car_petrol", "पेट्रोल कार (400 km/h)", "Petrol car (400 km/h)", "सबसे तेज़ कार, कभी पंचर नहीं होती", "fastest car, cannot be punctured")
     )
     private val lengths = listOf(500, 1000, 1500, 3000, 5000, 10000, 20000)
 
@@ -454,7 +455,7 @@ private fun say(text: String, flush: Boolean = true) {
         if (vehId == engineVeh && engine != 0) return
         Sfx.stop(engine)
         engineVeh = vehId
-        engine = Sfx.playLoopRate(if (vehId == "vip_super_bike") "train_motor" else "veh_$vehId", 0f, 0.6f)
+        engine = Sfx.playLoopRate(when (vehId) { "vip_super_bike" -> "vip_bike"; "car_petrol" -> "petrol_car"; else -> "veh_$vehId" }, 0f, 0.6f)
     }
 
     private fun stopEngine() {
