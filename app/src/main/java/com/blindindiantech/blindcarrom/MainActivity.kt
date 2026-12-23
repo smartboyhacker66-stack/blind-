@@ -380,6 +380,8 @@ class MainActivity : AppCompatActivity() {
         val tv = findViewById<TextView>(R.id.tvIdentity)
         // Google sign-in is deprecated: button stays hidden.
         findViewById<Button>(R.id.btnGoogle).visibility = View.GONE
+        // Cricket is deprecated: hidden from the main menu.
+        findViewById<Button>(R.id.btnCricket).visibility = View.GONE
         tv.text = if (Net.token != null && Net.myName.isNotEmpty())
             L.tr("${Net.myName}, लेवल ${Net.level}", "${Net.myName}, level ${Net.level}")
         else L.tr("मेहमान. ऑनलाइन खेलने के लिए लॉगिन कीजिए.", "Guest. Sign in to play online.")
