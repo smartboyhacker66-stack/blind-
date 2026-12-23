@@ -130,7 +130,7 @@ class FirestoreStore {
   // update() हर ऊपरी खाने को पूरा बदलता है (नेस्टेड map को अंदर से मर्ज नहीं करता), इसलिए मरम्मत के बाद हटाया गया बिगड़ा पुर्ज़ा वापस नहीं आता
   async updateUser(id, patch) {
     const ref = this.db.collection('users').doc(id);
-    try { await ref.update(patch); } catch (e) { await ref.set(patch, { merge: true }); }
+    try { await ref.update(patch); } catch (e) { if (e && e.code !== 5) throw e; } // 5 = खाता नहीं है: अधूरा रिकॉर्ड न बनाएँ
   }
   async getBalance(id) { const u = await this.getUser(id); return u ? balOf(u) : null; }
   async adjustBalance(id, delta) {
@@ -170,8 +170,8 @@ function createStore(env = process.env) {
     admin.initializeApp({ credential: admin.credential.cert(JSON.parse(raw)) });
     return new FirestoreStore(admin.firestore());
   } catch (e) {
-    console.error('Firestore शुरू नहीं हुआ, मेमोरी वाला इस्तेमाल हो रहा है:', e.message);
-    return new MemoryStore();
+    console.error('Firestore शुरू नहीं हुआ:', e.message);
+    throw e; // key दी गई है पर खराब है: मेमोरी पर चलने से खाते खो जाते
   }
 }
 

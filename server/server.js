@@ -154,7 +154,7 @@ function createApp(store, hub, opts = {}) {
     banned.add(id); if (hub) hub.leave({ id }); suspended.delete(id);
     return true;
   };
-  setInterval(async () => { for (const [id, until] of Array.from(suspended.entries())) { if (until <= Date.now()) { suspended.delete(id); await reactivate(id); } } }, 60000).unref();
+  setInterval(async () => { for (const [id, until] of Array.from(suspended.entries())) { if (until <= Date.now()) { try { await reactivate(id); suspended.delete(id); } catch (e) { console.error('reactivate:', e && e.message); } } } }, 60000).unref();
   const failures = new Map();           // id -> {n, until}
   const ipHits = new Map();             // ip -> [timestamps]
 
@@ -1318,8 +1318,20 @@ function createApp(store, hub, opts = {}) {
     return send(res, 404, { error: 'not_found' });
   }
 
+  // ?? ?? ???? ?? ???? ???? ?????? ????-????: ???-??? ???? ?? ????? ???? ?? ?? ??? ???? ????
+  const queues = new Map();
+  const MONEY = /^\/api\/.*(shop|vip|fuel|battery|buy|redeem|promo|repair|\/pay\/)/;
+  const inTurn = (req, res) => {
+    const key = req.method === 'POST' && MONEY.test(req.url) && req.headers.authorization;
+    if (!key) return handle(req, res);
+    const run = (queues.get(key) || Promise.resolve()).then(() => handle(req, res));
+    const tail = run.catch(() => {}).then(() => { if (queues.get(key) === tail) queues.delete(key); });
+    queues.set(key, tail);
+    return run;
+  };
+
   return http.createServer((req, res) => {
-    handle(req, res).catch((e) => {
+    inTurn(req, res).catch((e) => {
       console.error('त्रुटि:', e && e.message);
       try { send(res, 500, { error: 'server_error' }); } catch (x) { /* जवाब पहले ही जा चुका */ }
     });
@@ -1327,6 +1339,7 @@ function createApp(store, hub, opts = {}) {
 }
 
 function start() {
+  process.on('unhandledRejection', (e) => console.error('unhandled:', (e && e.stack) || e));
   const store = createStore();
   const banned = new Set();
   const hub = new Hub(Date.now, (match, winner) => {
