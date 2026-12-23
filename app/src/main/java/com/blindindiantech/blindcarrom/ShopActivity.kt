@@ -309,7 +309,7 @@ class ShopActivity : AppCompatActivity() {
         Sfx.play("cash_register", 0.9f)
         Net.bg({ Net.call("POST", "/api/vip/buy", JSONObject()) }, { r ->
             if (!destroyed) {
-                if (r.ok) { lastInvoice = r.json?.optString("invoice") ?: ""; receipt(L.tr("VIP सुपर बाइक आपकी हो गई. 40 लीटर भारी ईंधन मिला.", "The VIP super bike is yours. 40 litres of heavy fuel added.")); Wallet.pull(this) { if (!destroyed) render() } }
+                if (r.ok) { lastInvoice = r.json?.optString("invoice") ?: ""; val items = owned().toMutableSet(); items.add("vip_super_bike"); prefs.edit().putString("owned_items", items.joinToString(",")).apply(); receipt(L.tr("VIP सुपर बाइक आपकी हो गई. 40 लीटर भारी ईंधन मिला.", "The VIP super bike is yours. 40 litres of heavy fuel added.")); Wallet.pull(this) { if (!destroyed) render() } }
                 else speak(if (r.code == 402) L.tr("गेम रुपये कम हैं.", "Not enough game rupees.") else L.tr("VIP अभी नहीं मिल सकती.", "VIP is not available right now."))
                 render()
             }
