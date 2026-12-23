@@ -116,7 +116,8 @@ class MainActivity : AppCompatActivity() {
         }
         refreshSettings()
         findViewById<Button>(R.id.btnGoogle).setOnClickListener { Fx.press(this, "start"); googleLogin() }
-        findViewById<Button>(R.id.btnCricket).setOnClickListener { Fx.press(this, "start"); startActivity(Intent(this, CricketActivity::class.java)) }
+        findViewById<Button>(R.id.btnCricket).setOnClickListener { Fx.press(this, "start"); startActivity(Intent(this, InventoryActivity::class.java)) }
+        findViewById<Button>(R.id.btnCricket).text = L.tr("मेरा सामान", "My Inventory")
         findViewById<Button>(R.id.btnOnline).setOnClickListener {
             Fx.press(this, "local")
             val i = Intent(this, OnlineActivity::class.java)
