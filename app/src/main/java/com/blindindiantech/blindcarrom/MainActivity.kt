@@ -44,18 +44,21 @@ class MainActivity : AppCompatActivity() {
         Sfx.init(this)
         Net.init(this)
         val prefs = getSharedPreferences("blindcarrom", MODE_PRIVATE)
-        val suspUntil = prefs.getLong("suspended_until", 0L)
-        if (suspUntil > System.currentTimeMillis()) { showSuspendScreen(suspUntil, prefs.getString("suspended_reason", "") ?: ""); return }
-        if (prefs.getBoolean("banned_cached", false)) { showBanScreen(); return }
         if (Net.token != null) Net.bg({ Net.call("GET", "/api/me") }) { r ->
             val err = r.json?.optString("error") ?: ""
-            if (r.code == 403 && err == "banned") {
-                prefs.edit().putBoolean("banned_cached", true).apply()
+            val cachedUntil = prefs.getLong("suspended_until", 0L)
+            val cachedReason = prefs.getString("suspended_reason", "") ?: ""
+            if (r.code == -1) {
+                // Offline: only the saved status can be used.
+                if (cachedUntil > System.currentTimeMillis()) showSuspendScreen(cachedUntil, cachedReason)
+                else if (prefs.getBoolean("banned_cached", false)) showBanScreen()
+            } else if (r.code == 403 && err == "banned") {
+                prefs.edit().putBoolean("banned_cached", true).remove("suspended_until").apply()
                 showBanScreen()
             } else if (r.code == 403 && err == "suspended") {
                 val until = r.json?.optLong("until") ?: 0L
                 val reason = r.json?.optString("reason") ?: ""
-                prefs.edit().putLong("suspended_until", until).putString("suspended_reason", reason).apply()
+                prefs.edit().putLong("suspended_until", until).putString("suspended_reason", reason).putBoolean("banned_cached", false).apply()
                 showSuspendScreen(until, reason)
             } else if (r.ok) {
                 prefs.edit().putBoolean("banned_cached", false).remove("suspended_until").apply()

@@ -71,6 +71,7 @@ object Net {
             c.readTimeout = timeoutMs
             c.setRequestProperty("Content-Type", "application/json")
             token?.let { c.setRequestProperty("Authorization", "Bearer $it") }
+            c.setRequestProperty("X-Device", (android.os.Build.MODEL + "|" + android.os.Build.VERSION.RELEASE).replace(Regex("[^\\x20-\\x7E]"), ""))
             if (body != null) {
                 c.doOutput = true
                 c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
