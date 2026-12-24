@@ -559,7 +559,7 @@ function createApp(store, hub, opts = {}) {
     if (!a) return send(res, 401, { error: 'unauthorized' });
     const user = a.user;
     hub.touch(user.id);
-    if (path === '/api/me' && req.method === 'GET') return send(res, 200, { ok: true, id: user.id, name: user.name });
+    // (early /api/me removed: it shadowed the full route)
 
     const gated = path.startsWith('/api/rooms') || path === '/api/shoot' || path === '/api/state' || path.startsWith('/api/race') || path.startsWith('/api/world') || path.startsWith('/api/voice');
     if (gated && user.minor && user.consent === 'none') return send(res, 403, { error: 'consent_needed' });
