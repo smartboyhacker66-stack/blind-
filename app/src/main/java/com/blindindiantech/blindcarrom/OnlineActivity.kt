@@ -243,7 +243,7 @@ class OnlineActivity : AppCompatActivity() {
                 if (name.isEmpty()) { toast(L.tr("पहले यूज़रनेम डालिए.", "Enter your username first.")); return@addBtn }
                 Net.bg({ Net.call("POST", "/api/password/forgot", JSONObject().put("username", name)) }, { r ->
                     if (!destroyed) toast(if (r.code == 429) L.tr("बहुत कोशिशें हुईं, बाद में कीजिए.", "Too many tries, try later.")
-                        else L.tr("अगर Telegram जुड़ा है तो कोड भेज दिया गया है (10 मिनट चलेगा). नहीं जुड़ा तो रिक्वेस्ट एडमिन को भेजी गई है.", "If Telegram is linked, a code was sent (valid 10 minutes). If not, the request was sent to the admin."))
+                        else L.tr("कोड Telegram पर भेजा गया है (10 मिनट चलेगा). न आए तो अपने Telegram में Blind Hub बॉट खोलकर /start भेजें और दोबारा कोशिश करें. Telegram न जुड़ा हो तो रिक्वेस्ट एडमिन को गई है.", "Code sent to your Telegram (valid 10 minutes). If it does not arrive, open the Blind Hub bot in Telegram, send /start, and try again. If Telegram is not linked, the request went to the admin."))
                 })
             }
             val c = addEdit(p, L.tr("Telegram का 6 अंकों का कोड", "6 digit code from Telegram (leave empty if no Telegram)"), InputType.TYPE_CLASS_NUMBER, 6)
