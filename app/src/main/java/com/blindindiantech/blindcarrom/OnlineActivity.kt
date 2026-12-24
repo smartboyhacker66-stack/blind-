@@ -246,6 +246,18 @@ class OnlineActivity : AppCompatActivity() {
                         else L.tr("कोड Telegram पर भेजा गया है (10 मिनट चलेगा). न आए तो अपने Telegram में Blind Hub बॉट खोलकर /start भेजें और दोबारा कोशिश करें. Telegram न जुड़ा हो तो रिक्वेस्ट एडमिन को गई है.", "Code sent to your Telegram (valid 10 minutes). If it does not arrive, open the Blind Hub bot in Telegram, send /start, and try again. If Telegram is not linked, the request went to the admin."))
                 })
             }
+            val tgU = addEdit(p, L.tr("Telegram username (वैकल्पिक)", "Telegram username (optional)"), InputType.TYPE_CLASS_TEXT, 40)
+            addBtn(p, L.tr("मदद चाहिए", "I need help")) {
+                val nm = u.text.toString().trim()
+                if (nm.isEmpty()) { toast(L.tr("पहले यूज़रनेम डालिए.", "Enter your username first.")); return@addBtn }
+                Net.bg({ Net.call("POST", "/api/help/request", JSONObject().put("username", nm).put("tgUser", tgU.text.toString().trim())) }, { r ->
+                    if (!destroyed) {
+                        val code = r.json?.optString("code") ?: ""
+                        if (r.ok && code.isNotEmpty()) toast(L.tr("मदद request बन गई. नंबर: $code. इसे लिख लीजिए. Telegram बॉट में /track $code भेजकर status देखें.", "Help request created. Number: $code. Write it down. Check status in the bot with /track $code."))
+                        else toast(L.tr("मदद request नहीं बन पाई, बाद में कोशिश कीजिए.", "Could not create help request, try later."))
+                    }
+                })
+            }
             val c = addEdit(p, L.tr("Telegram का 6 अंकों का कोड", "6 digit code from Telegram (leave empty if no Telegram)"), InputType.TYPE_CLASS_NUMBER, 6)
             val np = addEdit(p, L.tr("नया पासवर्ड, आठ अक्षर या अंक", "New password, eight letters or numbers"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, 8)
             addBtn(p, L.tr("पासवर्ड बदलें", "Change password")) {
