@@ -30,8 +30,8 @@ class ShopActivity : AppCompatActivity() {
     private var routeList: List<org.json.JSONObject> = emptyList()
 
     private val catalog = listOf(
-        Triple("engine_fast", Pair("तेज़ इंजन", "Fast engine"), Pair("ट्रेन जल्दी रफ़्तार पकड़ती है.", "The train picks up speed faster.")),
-        Triple("engine_heavy", Pair("भारी इंजन", "Heavy engine"), Pair("ब्रेक ज़्यादा असरदार, ट्रेन जल्दी रुकती है.", "Stronger brakes, the train stops sooner.")),
+        Triple("engine_fast", Pair("तेज़ इंजन", "Fast engine"), Pair("जल्दी रफ़्तार पकड़ता है.", "Picks up speed faster.")),
+        Triple("engine_heavy", Pair("भारी इंजन", "Heavy engine"), Pair("ब्रेक ज़्यादा असरदार, जल्दी रुकता है.", "Stronger brakes, stops sooner.")),
         Triple("engine_super", Pair("सुपर इंजन", "Super engine"), Pair("तेज़ पकड़ और ज़्यादा असरदार ब्रेक, दोनों.", "Faster pickup and stronger brakes, both."))
     )
 
@@ -118,7 +118,19 @@ class ShopActivity : AppCompatActivity() {
         return b
     }
 
+    private fun syncOwned() {
+        if (Net.token == null) return
+        Net.bg({ Net.call("GET", "/api/me") }, { r ->
+            if (!destroyed && r.ok && r.json != null) {
+                val ow = r.json.optJSONArray("owned")
+                val items = ArrayList<String>()
+                if (ow != null) for (i in 0 until ow.length()) items.add(ow.getString(i))
+                prefs.edit().putString("owned_items", items.joinToString(",")).apply()
+            }
+        })
+    }
     private fun render() {
+        syncOwned()
         root.removeAllViews()
         val head = text(L.tr("दुकान", "Shop"), 24f, true)
         head.postDelayed({ head.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 250)
