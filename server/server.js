@@ -1214,6 +1214,18 @@ function createApp(store, hub, opts = {}) {
     await store.updateUser(user.id, { gems, flightRewardAt: Date.now() });
     return send(res, 200, { ok: true, gems });
   }
+  if (path === '/api/inventory/restore' && req.method === 'POST') {
+    if (limited(user.id + ':restore', 10, 3600000)) return send(res, 429, { error: 'too_many' });
+    const rec = await store.getUser(user.id);
+    const ow = [...((rec && rec.owned) || [])];
+    const restored = [];
+    for (const h of ((rec && rec.history) || [])) {
+      const name = String((h && h.item) || '').split(' x')[0];
+      if ((name.startsWith('veh_') || name.startsWith('engine_') || name === 'vip_super_bike') && !ow.includes(name)) { ow.push(name); restored.push(name); }
+    }
+    if (restored.length) await store.updateUser(user.id, { owned: ow });
+    return send(res, 200, { ok: true, restored, owned: ow });
+  }
   if (path === '/api/shop/buy-qty' && req.method === 'POST') {
       if ((await store.getSetting('shopOpen')) !== '1') return send(res, 403, { error: 'shop_closed' });
       const item = String(body.item || '');

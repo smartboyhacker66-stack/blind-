@@ -87,6 +87,7 @@ class RaceActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         })
     }
+    override fun onResume() { super.onResume(); syncOwnedItems() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         syncOwnedItems()

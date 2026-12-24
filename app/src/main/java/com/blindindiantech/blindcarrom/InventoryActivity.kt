@@ -18,10 +18,26 @@ class InventoryActivity : AppCompatActivity() {
         pad = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 48, 48, 48) }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(ScrollView(this).apply { addView(pad) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(Button(this).apply { text = L.tr("सामान वापस लाएँ", "Restore my items"); setOnClickListener { restoreItems() } })
         root.addView(Button(this).apply { text = L.tr("वापस", "Back"); setOnClickListener { finish() } })
         setContentView(root)
         showMessage(L.tr("लोड हो रहा है...", "Loading..."))
         load()
+    }
+
+    private fun restoreItems() {
+        showMessage(L.tr("सामान जाँचा जा रहा है...", "Checking your items..."))
+        Net.bg({ Net.call("POST", "/api/inventory/restore", JSONObject()) }, { r ->
+            if (!isDestroyed) {
+                if (r.code == -1) showMessage(L.tr("इंटरनेट नहीं है.", "No connection."))
+                else if (!r.ok) showMessage(L.tr("सामान वापस नहीं आ पाया. फिर कोशिश करें.", "Could not restore. Try again."))
+                else {
+                    val n = r.json?.optJSONArray("restored")?.length() ?: 0
+                    android.widget.Toast.makeText(this, if (n > 0) L.tr("$n चीज़ें वापस जुड़ गईं.", "$n items restored.") else L.tr("कोई चीज़ खोई नहीं मिली.", "No missing items found."), android.widget.Toast.LENGTH_LONG).show()
+                    load()
+                }
+            }
+        })
     }
 
     private fun showMessage(text: String) {
