@@ -175,12 +175,18 @@ class PayActivity : AppCompatActivity() {
             }
         })
     }
+    private fun requestPinReset() {
+        Net.bg({ Net.call("POST", "/api/pay/forgot", JSONObject()) }, { r ->
+            if (!destroyed && r.ok && r.json != null && r.json.optBoolean("requested", false)) speak(L.tr("PIN याद नहीं? Admin को रिक्वेस्ट भेज दी गई है. मंज़ूरी के बाद नया PIN बनाएँ.", "Forgot PIN? A request was sent to the admin. After approval, create a new PIN."))
+        })
+    }
     private fun setPin(pin: String, old: String) {
         if (busy) return
         if (pin.length != 8) { speak(L.tr("PIN ठीक आठ अंकों का होना चाहिए.", "The PIN must be exactly eight digits.")); return }
         busy = true
         Net.bg({ Net.call("POST", "/api/pay/setpin", JSONObject().put("pin", pin).put("oldPin", old)) }, { r ->
             busy = false
+            if (!r.ok && r.error == "bad_pin") requestPinReset()
             if (!destroyed) {
                 if (r.ok) { receipt(L.tr("PIN सेट हो गया. आपकी पेमेंट आईडी ${r.json?.optString("paymentId") ?: ""}. PIN किसी को न बताइए.", "PIN saved. Your Payment ID is ${r.json?.optString("paymentId") ?: ""}. Never share your PIN.")); refresh() }
                 else speak(if (r.error == "bad_pin") L.tr("पुराना PIN सही नहीं है.", "The old PIN is not correct.") else L.tr("PIN सेट नहीं हो पाया.", "The PIN could not be saved."))

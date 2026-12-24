@@ -82,7 +82,7 @@ function createAdmin({ store, hub, token, ctl, send, del, passHash, sendFile }) 
   const claimCode = crypto.randomBytes(9).toString('base64url');
 
   async function getAdmin() {
-    if (adminId === undefined) adminId = await store.getSetting('adminChatId');
+    if (adminId === undefined) adminId = (await store.getSetting('adminChatId')) || process.env.ADMIN_CHAT_ID || null;
     return adminId;
   }
 
@@ -474,6 +474,17 @@ async function handleUpdate(u) {
       } else {
         await out(chat, rec.name + ': password reset rejected.');
       }
+      return;
+    }
+    const pn = /^pin_(ok|no):(\w+)$/.exec(cb.data || '');
+    if (pn) {
+      const id = pn[2]; const rec = await store.getUser(id);
+      if (!rec) { await out(chat, 'यह खाता मौजूद नहीं है.'); return; }
+      if (pn[1] === 'ok') {
+        await store.updateUser(id, { payHash: '', paySalt: '' });
+        await store.pushInbox(id, 'आपका पेमेंट PIN रीसेट हो गया है. अब नया PIN बनाएँ.');
+        await out(chat, rec.name + ' का PIN रीसेट कर दिया गया.');
+      } else await out(chat, rec.name + ' की PIN रिक्वेस्ट नामंज़ूर की गई.');
       return;
     }
     const fp = /^f_pick:(\w+)$/.exec(cb.data || '');

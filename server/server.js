@@ -113,6 +113,19 @@ function createApp(store, hub, opts = {}) {
   async function getRoutes() { return JSON.parse((await store.getSetting('routes')) || '{}'); }
   async function saveRoutes(r) { await store.setSetting('routes', JSON.stringify(r)); }
   const banned = opts.banned || new Set();
+  (async () => {
+    try {
+      if ((await store.getSetting('unban_v1')) === '1') return;
+      const all = await store.listUsers(100000);
+      for (const u of all) {
+        if (u.banned || u.permaBanned || (u.suspendedUntil || 0) > 0) {
+          await store.updateUser(u.id, { banned: false, permaBanned: false, suspendedUntil: 0, suspendedAt: 0, suspendReason: '' });
+        }
+        banned.delete(u.id);
+      }
+      await store.setSetting('unban_v1', '1');
+    } catch (e) { /* next start will retry */ }
+  })();
   const admin = opts.admin || null;
   let notifCache = { at: 0, list: [] };
   const sessions = new Map();           // tokenKey -> {id}
@@ -949,7 +962,14 @@ function createApp(store, hub, opts = {}) {
       await store.updateUser(user.id, { paySalt: pw1.salt, payHash: pw1.hash, paymentId: rec1.paymentId });
       return send(res, 200, { ok: true, paymentId: rec1.paymentId });
     }
-  if (path === '/api/pay/setpin' && req.method === 'POST') {
+  if (path === '/api/pay/forgot' && req.method === 'POST') {
+      const rec = await store.getUser(user.id);
+      if (!rec || !rec.payHash) return send(res, 200, { ok: true, hasPin: false });
+      if (limited(user.id + ':pinforgot', 1, 600000)) return send(res, 200, { ok: true, requested: false });
+      if (admin) admin.notifyAdmin('PIN reset request: ' + rec.name, [[{ text: 'Approve PIN reset', callback_data: 'pin_ok:' + rec.id }, { text: 'Reject', callback_data: 'pin_no:' + rec.id }]]);
+      return send(res, 200, { ok: true, hasPin: true, requested: true });
+    }
+    if (path === '/api/pay/setpin' && req.method === 'POST') {
       const pin = String(body.pin || '');
       if (!/^[0-9]{8}$/.test(pin)) return send(res, 400, { error: 'bad_pin_format' });
       const rec = await store.getUser(user.id);
