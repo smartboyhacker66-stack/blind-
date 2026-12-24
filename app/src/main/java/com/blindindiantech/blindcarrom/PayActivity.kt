@@ -194,12 +194,31 @@ class PayActivity : AppCompatActivity() {
         })
     }
 
+    private var bioPassed = false
+    private fun askBio(to: String, amount: Int, pin: String) {
+        val bm = androidx.biometric.BiometricManager.from(this)
+        if (bm.canAuthenticate(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG) != androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS) {
+            speak(L.tr("इस फ़ोन पर fingerprint सेट नहीं है. Settings में fingerprint जोड़िए.", "No fingerprint set on this phone. Add one in phone settings.")); return
+        }
+        val prompt = androidx.biometric.BiometricPrompt(this, androidx.core.content.ContextCompat.getMainExecutor(this), object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) { bioPassed = true; send(to, amount, pin) }
+            override fun onAuthenticationError(code: Int, msg: CharSequence) { speak(L.tr("Fingerprint रद्द हुआ. पैसा नहीं गया.", "Fingerprint cancelled. No money was sent.")) }
+        })
+        prompt.authenticate(androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+            .setTitle(L.tr("भुगतान की पुष्टि करें", "Confirm payment"))
+            .setSubtitle("$amount")
+            .setAllowedAuthenticators(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            .setNegativeButtonText(L.tr("रद्द करें", "Cancel"))
+            .build())
+    }
     private fun send(to: String, amount: Int, pin: String) {
         if (busy) return
-        if (to.length != 4 || amount < 1 || pin.length != 8) { speak(L.tr("चार अंकों की आईडी, रकम और आठ अंकों का PIN भरिए.", "Fill in the four digit ID, the amount and the eight digit PIN.")); return }
+        if (!bioPassed) { askBio(to, amount, pin); return }
+        bioPassed = false
+        if (to.length != 4 || amount < 1) { speak(L.tr("चार अंकों की आईडी, रकम और आठ अंकों का PIN भरिए.", "Fill in the four digit ID, the amount and the eight digit PIN.")); return }
         busy = true
         Sfx.play("coin_toss", 0.8f)
-        Net.bg({ Net.call("POST", "/api/pay/send", JSONObject().put("toId", to).put("amount", amount).put("pin", pin)) }, { r ->
+        Net.bg({ Net.call("POST", "/api/pay/send", JSONObject().put("toId", to).put("amount", amount).put("bio", true)) }, { r ->
             busy = false
             if (!destroyed) {
                 if (r.ok) {
