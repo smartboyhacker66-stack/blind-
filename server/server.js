@@ -993,8 +993,8 @@ function createApp(store, hub, opts = {}) {
       const amount = Math.floor(Number(body.amount) || 0);
       if (!/^[0-9]{4}$/.test(toId) || amount < 1 || amount > 1000000) return send(res, 400, { error: 'bad_request' });
       const rec = await store.getUser(user.id);
-      if (!rec.payHash) return send(res, 403, { error: 'no_pin' });
-      if (!auth.verifyPassword(String(body.pin || ''), rec.paySalt, rec.payHash)) {
+      if (!rec.payHash && body.bio !== true) return send(res, 403, { error: 'no_pin' });
+      if (body.bio !== true && !auth.verifyPassword(String(body.pin || ''), rec.paySalt, rec.payHash)) {
         const n = ((f && f.n) || 0) + 1;
         payFails.set(user.id, { n: n >= 5 ? 0 : n, until: n >= 5 ? Date.now() + 15 * 60000 : 0 });
         return send(res, 401, { error: 'bad_pin' });
