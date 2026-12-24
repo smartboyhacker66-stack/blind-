@@ -511,6 +511,16 @@ function createApp(store, hub, opts = {}) {
       users.set(rec.id, { id: rec.id, name: rec.name, minor: !!rec.minor, consent: rec.consent || 'na', pending: !!rec.approvalPending });
       return send(res, 200, { id: rec.id, name: rec.name, token, wins: rec.wins || 0, losses: rec.losses || 0, level: levelOf(rec.wins), minor: !!rec.minor, consent: rec.consent || 'na', needTelegram: !rec.tgUsername });
     }
+    if (path === '/api/help/request' && req.method === 'POST') {
+      if (limited(ip + ':help', 5, 3600000)) return send(res, 429, { error: 'too_many' });
+      const rec = await store.getUserByName(auth.nameKey(body.username || ''));
+      const code = 'HLP-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+      if (!rec) return send(res, 200, { ok: true, code });
+      const tg = String(body.tgUser || '').replace(/^@/, '').slice(0, 40);
+      await store.setSetting('help_' + code, JSON.stringify({ userId: rec.id, name: rec.name, tgUser: tg, at: Date.now() }));
+      if (admin) admin.notifyAdmin('नई मदद request: ' + code + '\nयूज़रनेम: ' + rec.name + (tg ? '\nTelegram: @' + tg : ''), [[{ text: 'मंज़ूर करें', callback_data: 'hlp_ok:' + code }, { text: 'नामंज़ूर', callback_data: 'hlp_no:' + code }]]);
+      return send(res, 200, { ok: true, code });
+    }
     if (path === '/api/password/forgot' && req.method === 'POST') {
       if (limited(ip + ':forgot', 10, 3600000)) return send(res, 429, { error: 'too_many' });
       const rec = await store.getUserByName(auth.nameKey(body.username || ''));

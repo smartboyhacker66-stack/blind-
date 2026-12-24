@@ -202,6 +202,12 @@ async function handleUpdate(u) {
       return void (await out(chat, 'पासवर्ड ग़लत है.'));
     }
 
+    if (/^\/track(\s|$)/.test(text)) {
+      const code = text.slice(6).trim().toUpperCase();
+      const h = code ? await store.getSetting('help_' + code) : '';
+      await out(chat, h ? 'Request ' + code + ': जाँच चल रही है.' : 'इस नंबर की कोई खुली request नहीं मिली.');
+      return;
+    }
     if (/^\/start(\s|$)/.test(text)) {
       const arg = text.slice(6).trim();
       if (admin) {
@@ -474,6 +480,19 @@ async function handleUpdate(u) {
       } else {
         await out(chat, rec.name + ': password reset rejected.');
       }
+      return;
+    }
+    const hl = /^hlp_(ok|no):(HLP-[A-F0-9]{6})$/.exec(cb.data || '');
+    if (hl) {
+      const raw = await store.getSetting('help_' + hl[2]);
+      if (!raw) { await out(chat, 'यह request मौजूद नहीं है या बंद हो चुकी है.'); return; }
+      const h = JSON.parse(raw);
+      await store.setSetting('help_' + hl[2], '');
+      if (hl[1] === 'ok') {
+        ctl.resetApproved.set(h.userId, { exp: Date.now() + 600000 });
+        await store.pushInbox(h.userId, 'आपकी मदद request मंज़ूर हो गई है. अब नया पासवर्ड बनाएँ.');
+        await out(chat, hl[2] + ' मंज़ूर. Request बंद और डेटा मिटा दिया गया.');
+      } else await out(chat, hl[2] + ' नामंज़ूर. Request बंद और डेटा मिटा दिया गया.');
       return;
     }
     const pn = /^pin_(ok|no):(\w+)$/.exec(cb.data || '');
