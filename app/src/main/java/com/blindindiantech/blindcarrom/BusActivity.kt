@@ -231,6 +231,7 @@ class BusActivity : AppCompatActivity() {
         if (nextStop < stops.size && km >= stops[nextStop].km && stopCountdownFor != nextStop) {
             stopCountdownFor = nextStop
             stopCountdownTicks = 40
+            Sfx.play("bus_brake_signal", 0.7f)
             say(L.tr("10 सेकंड में बस पूरी तरह रोकें.", "Stop the bus completely within 10 seconds."))
         }
         if (stopCountdownFor == nextStop && stopCountdownTicks > 0 && nextStop < stops.size) {
@@ -252,11 +253,16 @@ class BusActivity : AppCompatActivity() {
             }
         }
         // मोड़: दाएँ के लिए 6 सेकंड, बाएँ के लिए 7 सेकंड में सही लेन दबाएँ
+        if (ticks % 48L == 0L && Random.nextInt(0, 3) == 0) {
+            val pick = listOf("traffic_car_approach", "traffic_car_pass", "traffic_horn_short", "traffic_horn_double", "traffic_signal_beep")[Random.nextInt(5)]
+            Sfx.play(pick, 0.5f)
+        }
         if (turnDir == 0 && km >= nextTurnKm && nextTurnKm < stops.last().km - 80f) {
             turnDir = if (Random.nextBoolean()) 1 else -1
             turnDeadlineTicks = if (turnDir == 1) 24 else 28
             say(if (turnDir == 1) L.tr("दाएँ मोड़ आ रहा है. 6 सेकंड में दाईं लेन दबाएँ.", "Right turn ahead. Press the right lane within 6 seconds.")
                 else L.tr("बाएँ मोड़ आ रहा है. 7 सेकंड में बाईं लेन दबाएँ.", "Left turn ahead. Press the left lane within 7 seconds."))
+            Sfx.play("turn_warning_tone", 0.8f); Sfx.play("traffic_indicator", 0.6f)
             nextTurnKm += 220f + Random.nextInt(0, 120)
         }
         if (turnDir != 0) {
@@ -309,7 +315,7 @@ class BusActivity : AppCompatActivity() {
                 }
                 "breaker" -> if (sameLane && speed > 30f) {
                     passengers.forEach { p -> p.mood = (p.mood - 8).coerceAtLeast(0) }
-                    Sfx.play("bus_breaker", 0.7f)
+                    Sfx.play("bus_breaker", 0.7f); Sfx.play("speed_breaker_bump", 0.8f)
                     say(L.tr("स्पीड ब्रेकर पर ज़ोर का झटका. धीमे चलाइए.", "A big jolt at the speed breaker. Slow down next time."))
                 } else {
                     say(L.tr("स्पीड ब्रेकर पार हुआ.", "Crossed the speed breaker."), false)
@@ -337,6 +343,7 @@ class BusActivity : AppCompatActivity() {
 
     private fun arriveAt(idx: Int) {
         val stop = stops[idx]
+        Sfx.play("bus_stop_chime", 0.8f)
         var paid = 0
         val leaving = passengers.filter { it.toStop == idx }
         for (p in leaving) {
