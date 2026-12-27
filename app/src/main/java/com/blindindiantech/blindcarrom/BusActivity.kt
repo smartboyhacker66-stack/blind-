@@ -131,6 +131,11 @@ class BusActivity : AppCompatActivity() {
             score += 30
             Sfx.play("ui_apply", 0.6f)
             say(L.tr("मोड़ सही लिया.", "Turn taken."))
+        } else if (turnDir != 0) {
+            say(L.tr(
+                if (turnDir == 1) "गलत लेन. दाईं लेन दबाइए." else "गलत लेन. बाईं लेन दबाइए.",
+                if (turnDir == 1) "Wrong lane. Press the right lane." else "Wrong lane. Press the left lane."
+            ))
         }
     }
 
@@ -140,8 +145,11 @@ class BusActivity : AppCompatActivity() {
     }
 
     private fun startTrip() {
-        if (started) return
-        started = true; if (busLoop != 0) Sfx.stop(busLoop); Sfx.play("bus_engine_start", 1f); busLoop = Sfx.playLoopRate("bus_engine_loop", 0f, 0.8f)
+        if (started && !finished) return
+        if (busLoop != 0) { Sfx.stop(busLoop); busLoop = 0 }
+        stopWarnedFor = -1; policeWarnKm = -1f; policeHoldTicks = 0
+        stopCountdownFor = -1; stopCountdownTicks = 0; hardBrakeThisTick = false
+        started = true; Sfx.play("bus_engine_start", 1f); busLoop = Sfx.playLoopRate("bus_engine_loop", 0f, 0.8f)
         finished = false
         km = 0f
         fuel = 160f
@@ -212,6 +220,7 @@ class BusActivity : AppCompatActivity() {
             say(L.tr("आगे पुलिस चेकपोस्ट है. बस पूरी तरह रोकें, फिर आगे बढ़ें.", "Police checkpoint ahead. Bring the bus to a full stop, then continue."), false)
         }
         checkObstacles()
+        checkPolice()
         spawnObstacles()
 
         // स्टॉप आने पर
@@ -270,8 +279,9 @@ class BusActivity : AppCompatActivity() {
             if (turnDeadlineTicks <= 0) {
                 turnDir = 0
                 Sfx.play("accident_crash", 1f)
+                speed = 0f; throttle = 0; policeHoldTicks = 16
                 passengers.forEach { p -> p.mood = (p.mood - 20).coerceAtLeast(0) }
-                say(L.tr("मोड़ छूट गया! दुर्घटना हुई.", "You missed the turn! Accident."))
+                say(L.tr("मोड़ छूट गया! दुर्घटना हुई. बस रुक गई. आगे बढ़ने के लिए गैस दबाइए.", "You missed the turn! Accident. The bus has stopped. Press the accelerator to continue."))
             }
         }
         if (ticks % 40L == 0L) passengers.forEach { it.mood = (it.mood - 1).coerceAtLeast(0) }
@@ -281,6 +291,23 @@ class BusActivity : AppCompatActivity() {
             passengers.removeAll(angry)
             score -= 50 * angry.size; Sfx.play("bus_complaint", 0.7f)
             say(L.tr("${angry.size} यात्री नाराज़ होकर बीच में उतर गए. ${50 * angry.size} रुपये कटे.", "${angry.size} passenger(s) got angry and left. ${50 * angry.size} rupees deducted."))
+        }
+    }
+
+    /** पुलिस चेकपोस्ट: रुकने की जगह के पास बस पूरी तरह रुके तो सही, वरना चालान. */
+    private fun checkPolice() {
+        val ob = obstacles.firstOrNull { it.kind == "police" && km >= it.km - 1.5f } ?: return
+        if (speed < 5f) {
+            obstacles.remove(ob)
+            score += 20
+            policeHoldTicks = 12
+            Sfx.play("bus_police_whistle", 0.5f)
+            say(L.tr("पुलिस चेकपोस्ट पर सही तरीके से रुके. 3 सेकंड बाद आगे बढ़ सकते हैं.", "You stopped properly at the police checkpoint. You can continue in 3 seconds."))
+        } else if (km >= ob.km) {
+            obstacles.remove(ob)
+            score -= 100
+            Sfx.play("bus_police_whistle", 0.8f)
+            say(L.tr("पुलिस चेकपोस्ट. रुकने को कहा गया, आप नहीं रुके. 100 रुपये का चालान.", "Police checkpoint. You did not stop when asked. A fine of 100 rupees."))
         }
     }
 
@@ -301,12 +328,11 @@ class BusActivity : AppCompatActivity() {
         val it = obstacles.iterator()
         while (it.hasNext()) {
             val ob = it.next()
-            if (km < ob.km) continue
+            if (ob.kind == "police" || km < ob.km) continue
             it.remove()
             val sameLane = ob.lane == lane
             when (ob.kind) {
                 "pothole" -> if (sameLane && speed > 40f) {
-                    fuel -= 0f
                     passengers.forEach { p -> p.mood = (p.mood - 6).coerceAtLeast(0) }
                     Sfx.play("bus_pothole", 0.9f)
                     say(L.tr("गड्ढा! तेज़ झटका लगा, यात्री परेशान हुए.", "Pothole! A hard jolt, passengers are upset."))
@@ -329,14 +355,7 @@ class BusActivity : AppCompatActivity() {
                 } else {
                     say(L.tr("सड़क पर गाय दिखी और आप बच गए.", "A cow was on the road and you avoided it."), false)
                 }
-                "police" -> if (speed > 5f) {
-                    score -= 100
-                    Sfx.play("bus_police_whistle", 0.8f)
-                    say(L.tr("पुलिस चेकपोस्ट. रुकने को कहा गया, आप नहीं रुके. 100 रुपये का चालान.", "Police checkpoint. You did not stop when asked. A fine of 100 rupees."))
-                } else {
-                    say(L.tr("पुलिस चेकपोस्ट पर सही तरीके से रुके.", "You stopped properly at the police checkpoint.")); policeHoldTicks = 12
-                    score += 20
-                }
+                "police" -> Unit // checkPolice() में संभाला जाता है
             }
         }
     }
@@ -366,16 +385,18 @@ class BusActivity : AppCompatActivity() {
         Sfx.play("bus_door_open", 1f); handler.postDelayed({ Sfx.play("bus_door_close", 1f) }, 2500)
         boardPassengers(idx)
         say(L.tr(
-            "${stop.hi} स्टॉप. ${leaving.size} यात्री उतरे, ${paid} रुपये मिले. ${passengers.size} यात्री बस में हैं.",
-            "${stop.en} stop. ${leaving.size} passengers got off, ${paid} rupees earned. ${passengers.size} passengers on board."
+            "${stop.hi} स्टॉप. ${leaving.size} यात्री उतरे, ${paid} रुपये मिले. ${passengers.size} यात्री बस में हैं. आगे बढ़ने के लिए गैस दबाइए.",
+            "${stop.en} stop. ${leaving.size} passengers got off, ${paid} rupees earned. ${passengers.size} passengers on board. Press the accelerator to continue."
         ))
     }
 
     private fun readStatus() {
+        val turnInfo = if (turnDir != 0) L.tr("मोड़ आ रहा है. ${turnDeadlineTicks / 4} सेकंड बाकी.", "Turn ahead. ${turnDeadlineTicks / 4} seconds left.") + " " else ""
+        val stopInfo = if (stopCountdownFor >= 0 && stopCountdownTicks > 0) L.tr("स्टॉप पर रुकना है, ${stopCountdownTicks / 4 + 1} सेकंड बाकी. ", "Stop ahead, ${stopCountdownTicks / 4 + 1} seconds to stop. ") else ""
         val where = stops.lastOrNull { km >= it.km }?.let { L.tr(it.hi, it.en) } ?: L.tr("मुंबई", "Mumbai")
         say(L.tr(
-            "स्टॉप: $where. गति ${speed.toInt()} किलोमीटर प्रति घंटा. डीज़ल ${fuel.toInt()} लीटर. लेन ${lane + 1}. यात्री ${passengers.size}. कमाई $score रुपये.",
-            "Stop: $where. Speed ${speed.toInt()} kilometres per hour. Diesel ${fuel.toInt()} litres. Lane ${lane + 1}. Passengers ${passengers.size}. Earnings $score rupees."
+            turnInfo + stopInfo + "स्टॉप: $where. गति ${speed.toInt()} किलोमीटर प्रति घंटा. डीज़ल ${fuel.toInt()} लीटर. लेन ${lane + 1}. यात्री ${passengers.size}. कमाई $score रुपये.",
+            turnInfo + stopInfo + "Stop: $where. Speed ${speed.toInt()} kilometres per hour. Diesel ${fuel.toInt()} litres. Lane ${lane + 1}. Passengers ${passengers.size}. Earnings $score rupees."
         ))
     }
 
