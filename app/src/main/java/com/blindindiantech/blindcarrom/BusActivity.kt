@@ -118,6 +118,9 @@ class BusActivity : AppCompatActivity() {
         if (busLoop != 0) { Sfx.stop(busLoop); busLoop = 0 }
     }
 
+    private var stopCountdownFor = -1
+    private var stopCountdownTicks = 0
+
     private fun say(s: String, flush: Boolean = true) {
         status.text = s
         TtsRouter.speak("game", s, flush)
@@ -209,6 +212,30 @@ class BusActivity : AppCompatActivity() {
         }
 
         // यात्रियों का मूड धीरे-धीरे बदलता है
+        // 10 सेकंड का स्टॉप countdown: 10 से 1 तक बोला जाता है
+        if (nextStop < stops.size && km >= stops[nextStop].km && stopCountdownFor != nextStop) {
+            stopCountdownFor = nextStop
+            stopCountdownTicks = 40
+            say(L.tr("10 सेकंड में बस पूरी तरह रोकें.", "Stop the bus completely within 10 seconds."))
+        }
+        if (stopCountdownFor == nextStop && stopCountdownTicks > 0 && nextStop < stops.size) {
+            if (speed < 5f) {
+                stopCountdownTicks = 0; stopCountdownFor = -1
+                arriveAt(nextStop)
+            } else {
+                stopCountdownTicks--
+                if (stopCountdownTicks % 4 == 0 && stopCountdownTicks >= 4) {
+                    val n = stopCountdownTicks / 4 + 1
+                    say(n.toString())
+                }
+                if (stopCountdownTicks == 0) {
+                    stopCountdownFor = -1
+                    Sfx.play("bus_passenger_complaint", 1f)
+                    nextStop++
+                    say(L.tr("स्टॉप छूट गया. यात्री शिकायत कर रहे हैं.", "You missed the stop. Passengers are complaining."))
+                }
+            }
+        }
         if (ticks % 40L == 0L) passengers.forEach { it.mood = (it.mood - 1).coerceAtLeast(0) }
         // जिनका मूड ख़त्म, वे बीच में उतर जाते हैं और शिकायत करते हैं
         val angry = passengers.filter { it.mood <= 0 }
