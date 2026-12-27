@@ -156,8 +156,9 @@ function createApp(store, hub, opts = {}) {
   const fmtDate = (ms) => new Date(ms).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' });
   // ईमेल भेजता है, अगर खाते में email सेव है. भेजने में विफलता से खेल नहीं रुकता.
   function notifyMail(rec, template, data) {
-    if (!rec || !rec.email) return;
-    mailer.send(rec.email, template, Object.assign({ name: rec.name, username: rec.name }, data))
+    const addr = rec && mailer.decryptEmail(rec.emailEnc);
+    if (!addr) return;
+    mailer.send(addr, template, Object.assign({ name: rec.name, username: rec.name }, data))
       .then((r) => { if (!r.ok) console.error('[mail] skipped', template, r.error || r.status); })
       .catch(() => {});
   }  ctl.suspend = async (id, days, reason) => {
@@ -1230,7 +1231,9 @@ function createApp(store, hub, opts = {}) {
     if (limited(user.id + ':email', 5, 3600000)) return send(res, 429, { error: 'too_many' });
     const email = String((body && body.email) || '').trim().toLowerCase();
     if (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'bad_email' });
-    await store.updateUser(user.id, { email });
+    const enc = mailer.encryptEmail(email);
+    if (!enc) return send(res, 503, { error: 'email_storage_not_configured' });
+    await store.updateUser(user.id, { emailEnc: enc });
     return send(res, 200, { ok: true });
   }  if (path === '/api/inventory/restore' && req.method === 'POST') {
     if (limited(user.id + ':restore', 10, 3600000)) return send(res, 429, { error: 'too_many' });

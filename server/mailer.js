@@ -97,4 +97,38 @@ async function send(to, template, data) {
   }
 }
 
-module.exports = { send, render, SUPPORT_EMAIL, FROM_EMAIL };
+const crypto = require('crypto');
+
+// Email को Firestore में encrypt करके रखा जाता है (AES-256-GCM). Key Render के env variable EMAIL_KEY से आती है.
+function emailKey() {
+  const raw = (process.env.EMAIL_KEY || '').trim();
+  if (!raw) return null;
+  return crypto.createHash('sha256').update(raw).digest();
+}
+
+/** Email को encrypt करता है. EMAIL_KEY न हो तो null लौटाता है. */
+function encryptEmail(addr) {
+  const key = emailKey();
+  if (!key) return null;
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const ct = Buffer.concat([c.update(String(addr), 'utf8'), c.final()]);
+  return ['v1', iv.toString('base64'), c.getAuthTag().toString('base64'), ct.toString('base64')].join(':');
+}
+
+/** Encrypted email वापस पढ़ता है. गलत blob या key न होने पर null. */
+function decryptEmail(blob) {
+  const key = emailKey();
+  if (!key || !blob) return null;
+  try {
+    const parts = String(blob).split(':');
+    if (parts[0] !== 'v1' || parts.length !== 4) return null;
+    const d = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(parts[1], 'base64'));
+    d.setAuthTag(Buffer.from(parts[2], 'base64'));
+    return Buffer.concat([d.update(Buffer.from(parts[3], 'base64')), d.final()]).toString('utf8');
+  } catch (e) {
+    return null;
+  }
+}
+
+module.exports = { send, render, encryptEmail, decryptEmail, SUPPORT_EMAIL, FROM_EMAIL };
