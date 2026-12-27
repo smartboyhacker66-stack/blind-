@@ -8,6 +8,7 @@ const { createAdmin, setupWebhook, botUsername } = require('./admin.js');
 const { Race, VEHICLES } = require('./race.js');
 const { WorldHub, validateTaker, takerPrice } = require('./world.js');
 const { VoiceHub } = require('./voice.js');
+const mailer = require('./mailer.js');
 
 const levelOf = (wins) => Math.floor((wins || 0) / 9) + 1;
 
@@ -142,6 +143,7 @@ function createApp(store, hub, opts = {}) {
     const rec = await store.getUser(id);
     if (!rec || rec.permaBanned) return rec && rec.permaBanned ? 'permanent' : null;
     await store.updateUser(id, { banned: false, suspendedAt: 0, suspendedUntil: 0, suspendReason: '' });
+    notifyMail(rec, 'suspensionLifted', {});
     banned.delete(id); const u = users.get(id); if (u) users.delete(id);
     return 'ok';
   }
@@ -151,11 +153,19 @@ function createApp(store, hub, opts = {}) {
     return rec;
   }
   const suspended = new Map();
-  ctl.suspend = async (id, days, reason) => {
+  const fmtDate = (ms) => new Date(ms).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' });
+  // ईमेल भेजता है, अगर खाते में email सेव है. भेजने में विफलता से खेल नहीं रुकता.
+  function notifyMail(rec, template, data) {
+    if (!rec || !rec.email) return;
+    mailer.send(rec.email, template, Object.assign({ name: rec.name, username: rec.name }, data))
+      .then((r) => { if (!r.ok) console.error('[mail] skipped', template, r.error || r.status); })
+      .catch(() => {});
+  }  ctl.suspend = async (id, days, reason) => {
     const rec = await store.getUser(id);
     if (!rec || rec.permaBanned) return null;
     const at = Date.now(); const until = at + days * DAY;
     await store.updateUser(id, { banned: true, suspendedAt: at, suspendedUntil: until, suspendReason: reason || '' });
+    notifyMail(rec, 'suspensionTemp', { reason: reason || 'Not specified', startDate: fmtDate(at), endDate: fmtDate(until) });
     banned.add(id); if (hub) hub.leave({ id }); suspended.set(id, until);
     return { at, until };
   };
@@ -164,6 +174,7 @@ function createApp(store, hub, opts = {}) {
     const rec = await store.getUser(id);
     if (!rec) return null;
     await store.updateUser(id, { banned: true, permaBanned: true, banReason: reason || '' });
+    notifyMail(rec, 'suspensionPerm', { reason: reason || 'Not specified', startDate: fmtDate(Date.now()) });
     banned.add(id); if (hub) hub.leave({ id }); suspended.delete(id);
     return true;
   };
@@ -1214,7 +1225,14 @@ function createApp(store, hub, opts = {}) {
     await store.updateUser(user.id, { gems, flightRewardAt: Date.now() });
     return send(res, 200, { ok: true, gems });
   }
-  if (path === '/api/inventory/restore' && req.method === 'POST') {
+  // खाते का email सेव करना (logged-in user खुद भरेगा). Notice और verification email इसी पर जाएँगे.
+  if (path === '/api/me/email' && req.method === 'POST') {
+    if (limited(user.id + ':email', 5, 3600000)) return send(res, 429, { error: 'too_many' });
+    const email = String((body && body.email) || '').trim().toLowerCase();
+    if (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'bad_email' });
+    await store.updateUser(user.id, { email });
+    return send(res, 200, { ok: true });
+  }  if (path === '/api/inventory/restore' && req.method === 'POST') {
     if (limited(user.id + ':restore', 10, 3600000)) return send(res, 429, { error: 'too_many' });
     const rec = await store.getUser(user.id);
     const ow = [...((rec && rec.owned) || [])];
