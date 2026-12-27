@@ -49,6 +49,8 @@ function createApp(store, hub, opts = {}) {
   const appPresence = new Map();   // userId -> आख़िरी पोल का समय
   const INVITE_MS = 60 * 1000, PRESENT_MS = 15 * 1000;
   const resetCodes = new Map();
+  const linkCodes = new Map();   // email जोड़ने का code (खाते के लिए)
+  const linkProofs = new Map();  // email का code सही निकला, अब connect बाकी
   const adminPanelToken = opts.adminToken !== undefined ? opts.adminToken : (process.env.ADMIN_PANEL_TOKEN || '');
   const makeInvoice = () => 'BITS-INV-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
   const FREE_VEHICLES = ['bike_nimble'];
@@ -547,6 +549,55 @@ function createApp(store, hub, opts = {}) {
       return send(res, 200, { ok: true });
     }
 
+    if (path === '/api/link/start' && req.method === 'POST') {
+      // पुराने खाते में email जोड़ने की शुरुआत: उस email पर code जाता है. जवाब हमेशा एक जैसा रहता है.
+      if (limited(ip + ':lstart', 5, 3600000)) return send(res, 429, { error: 'too_many' });
+      const email = String(body.email || '').trim().toLowerCase();
+      if (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'bad_email' });
+      const rec = await store.getUserByName(auth.nameKey(body.username || ''));
+      if (rec && !rec.emailEnc && !limited(rec.id + ':lcode', 3, 3600000)) {
+        const code = String(Math.floor(100000 + Math.random() * 900000));
+        linkCodes.set(rec.id, { hash: crypto.createHash('sha256').update(code).digest('hex'), email, exp: Date.now() + 600000, tries: 0 });
+        mailer.send(email, 'verification', { name: rec.name, code, minutes: 10 }).catch(() => {});
+      }
+      return send(res, 200, { ok: true });
+    }
+    if (path === '/api/link/verify' && req.method === 'POST') {
+      if (limited(ip + ':lverify', 20, 600000)) return send(res, 429, { error: 'too_many' });
+      const rec = await store.getUserByName(auth.nameKey(body.username || ''));
+      const c = rec && linkCodes.get(rec.id);
+      if (!c || c.exp < Date.now() || c.tries >= 5) return send(res, 400, { error: 'bad_code' });
+      if (crypto.createHash('sha256').update(String(body.code || '')).digest('hex') !== c.hash) { c.tries += 1; return send(res, 400, { error: 'bad_code' }); }
+      linkCodes.delete(rec.id);
+      linkProofs.set(rec.id, { email: c.email, exp: Date.now() + 900000 });
+      return send(res, 200, { ok: true });
+    }
+    if (path === '/api/link/connect' && req.method === 'POST') {
+      // सबूत तीन में से एक: सही password, Telegram पर आया code (/api/password/forgot), या admin की मंज़ूरी.
+      if (limited(ip + ':lconnect', 10, 600000)) return send(res, 429, { error: 'too_many' });
+      const rec = await store.getUserByName(auth.nameKey(body.username || ''));
+      const proof = rec && linkProofs.get(rec.id);
+      if (!rec || !proof || proof.exp < Date.now()) return send(res, 400, { error: 'not_verified' });
+      if (rec.emailEnc) return send(res, 409, { error: 'already_linked' });
+      let used = '';
+      if (body.password && rec.hash && auth.verifyPassword(String(body.password), rec.salt, rec.hash)) used = 'password';
+      const ap = ctl.resetApproved.get(rec.id);
+      if (!used && ap && ap.exp > Date.now()) used = 'admin';
+      const c = resetCodes.get(rec.id);
+      if (!used && body.code && c && c.exp > Date.now() && c.tries < 5) {
+        if (crypto.createHash('sha256').update(String(body.code)).digest('hex') === c.hash) used = 'telegram';
+        else c.tries += 1;
+      }
+      if (!used) return send(res, 401, { error: 'not_authorized' });
+      const enc = mailer.encryptEmail(proof.email);
+      if (!enc) return send(res, 503, { error: 'email_storage_not_configured' });
+      await store.updateUser(rec.id, { emailEnc: enc });
+      linkProofs.delete(rec.id);
+      if (used === 'admin') ctl.resetApproved.delete(rec.id);
+      if (used === 'telegram') resetCodes.delete(rec.id);
+      if (rec.tgChat && admin) admin.sendTo(rec.tgChat, 'Blind Hub: आपके खाते से email जुड़ गया है. अगर यह आप नहीं थे, तो तुरंत support से संपर्क करें.');
+      return send(res, 200, { ok: true });
+    }
     if (path === '/api/password/reset' && req.method === 'POST') {
       if (limited(ip + ':reset', 20, 3600000)) return send(res, 429, { error: 'too_many' });
       const rec = await store.getUserByName(auth.nameKey(body.username || ''));
@@ -1226,16 +1277,7 @@ function createApp(store, hub, opts = {}) {
     await store.updateUser(user.id, { gems, flightRewardAt: Date.now() });
     return send(res, 200, { ok: true, gems });
   }
-  // खाते का email सेव करना (logged-in user खुद भरेगा). Notice और verification email इसी पर जाएँगे.
-  if (path === '/api/me/email' && req.method === 'POST') {
-    if (limited(user.id + ':email', 5, 3600000)) return send(res, 429, { error: 'too_many' });
-    const email = String((body && body.email) || '').trim().toLowerCase();
-    if (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'bad_email' });
-    const enc = mailer.encryptEmail(email);
-    if (!enc) return send(res, 503, { error: 'email_storage_not_configured' });
-    await store.updateUser(user.id, { emailEnc: enc });
-    return send(res, 200, { ok: true });
-  }  if (path === '/api/inventory/restore' && req.method === 'POST') {
+  if (path === '/api/inventory/restore' && req.method === 'POST') {
     if (limited(user.id + ':restore', 10, 3600000)) return send(res, 429, { error: 'too_many' });
     const rec = await store.getUser(user.id);
     const ow = [...((rec && rec.owned) || [])];
