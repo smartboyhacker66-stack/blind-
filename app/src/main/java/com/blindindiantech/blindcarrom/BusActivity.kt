@@ -215,7 +215,7 @@ class BusActivity : AppCompatActivity() {
 
         // रुकावटें: जब बस उनके पास पहुँचे
         if (policeHoldTicks > 0) { policeHoldTicks--; speed = 0f; throttle = 0 }
-        obstacles.firstOrNull { it.kind == "police" && km >= it.km - 1.5f && km < it.km && it.km != policeWarnKm }?.let { ob ->
+        obstacles.firstOrNull { it.kind == "police" && km >= it.km - POLICE_ZONE_KM && km < it.km && it.km != policeWarnKm }?.let { ob ->
             policeWarnKm = ob.km
             say(L.tr("आगे पुलिस चेकपोस्ट है. बस पूरी तरह रोकें, फिर आगे बढ़ें.", "Police checkpoint ahead. Bring the bus to a full stop, then continue."), false)
         }
@@ -223,17 +223,13 @@ class BusActivity : AppCompatActivity() {
         checkPolice()
         spawnObstacles()
 
-        // स्टॉप आने पर
-        if (nextStop < stops.size && km >= stops[nextStop].km) {
-            if (speed < 5f) arriveAt(nextStop)
-            else if (km > stops[nextStop].km + 6f) {
-                nextStop++
-                say(L.tr("स्टॉप छूट गया. बस पूरी तरह नहीं रुकी, इसलिए यात्री नहीं चढ़े.", "You missed the stop. The bus did not stop fully, so no passengers boarded."), false)
-            } else if (stopWarnedFor != nextStop) {
-                stopWarnedFor = nextStop
-                say(L.tr("स्टॉप आ गया. यात्री चढ़ाने के लिए बस पूरी तरह रोकें.", "Stop reached. Bring the bus to a full stop to pick up passengers."), false)
-            }
+        // स्टॉप से पहले चेतावनी (पहले से पता रहे कि स्टॉप आने वाला है)
+        if (nextStop < stops.size && km >= stops[nextStop].km - STOP_WARN_KM && stopWarnedFor != nextStop) {
+            stopWarnedFor = nextStop
+            say(L.tr("${stops[nextStop].hi} स्टॉप आने वाला है. बस पूरी तरह रोकने की तैयारी कीजिए.", "${stops[nextStop].en} stop is coming up. Prepare to bring the bus to a full stop."), false)
         }
+        // स्टॉप पर बस पूरी तरह रुकी हो तो यात्री चढ़ते-उतरते हैं. चलती बस के लिए 10 सेकंड की गिनती नीचे है.
+        if (nextStop < stops.size && km >= stops[nextStop].km && speed < 5f) arriveAt(nextStop)
 
         // यात्रियों का मूड धीरे-धीरे बदलता है
         // 10 सेकंड का स्टॉप countdown: 10 से 1 तक बोला जाता है
@@ -296,7 +292,7 @@ class BusActivity : AppCompatActivity() {
 
     /** पुलिस चेकपोस्ट: रुकने की जगह के पास बस पूरी तरह रुके तो सही, वरना चालान. */
     private fun checkPolice() {
-        val ob = obstacles.firstOrNull { it.kind == "police" && km >= it.km - 1.5f } ?: return
+        val ob = obstacles.firstOrNull { it.kind == "police" && km >= it.km - POLICE_CHECK_KM } ?: return
         if (speed < 5f) {
             obstacles.remove(ob)
             score += 20
@@ -383,10 +379,12 @@ class BusActivity : AppCompatActivity() {
             return
         }
         Sfx.play("bus_door_open", 1f); handler.postDelayed({ Sfx.play("bus_door_close", 1f) }, 2500)
+        val before = passengers.size
         boardPassengers(idx)
+        val boarded = passengers.size - before
         say(L.tr(
-            "${stop.hi} स्टॉप. ${leaving.size} यात्री उतरे, ${paid} रुपये मिले. ${passengers.size} यात्री बस में हैं. आगे बढ़ने के लिए गैस दबाइए.",
-            "${stop.en} stop. ${leaving.size} passengers got off, ${paid} rupees earned. ${passengers.size} passengers on board. Press the accelerator to continue."
+            "${stop.hi} स्टॉप. ${leaving.size} यात्री उतरे, $boarded यात्री चढ़े, ${paid} रुपये मिले. ${passengers.size} यात्री बस में हैं. आगे बढ़ने के लिए गैस दबाइए.",
+            "${stop.en} stop. ${leaving.size} passengers got off, $boarded boarded, ${paid} rupees earned. ${passengers.size} passengers on board. Press the accelerator to continue."
         ))
     }
 
@@ -415,5 +413,10 @@ class BusActivity : AppCompatActivity() {
         private const val TICK_MS = 250L
         private const val DT = 0.25f
         private const val SCALE = 120f
+        /** स्टॉप और पुलिस चेकपोस्ट से कितने km पहले चेतावनी और जाँच शुरू हो. */
+        private const val STOP_WARN_KM = 25f
+        private const val POLICE_ZONE_KM = 25f
+        /** चेकपोस्ट पर रुकने की जाँच का दायरा. */
+        private const val POLICE_CHECK_KM = 8f
     }
 }
