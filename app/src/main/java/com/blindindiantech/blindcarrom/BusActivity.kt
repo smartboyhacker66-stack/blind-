@@ -105,6 +105,7 @@ class BusActivity : AppCompatActivity() {
         }
         Ui.button(this, root, L.tr("हॉर्न बजाएँ", "Honk")) { Sfx.play("bus_horn", 1f) }
         Ui.button(this, root, L.tr("स्थिति सुनें", "Read the status")) { readStatus() }
+        Ui.button(this, root, L.tr("आख़िरी घोषणा दोहराएँ", "Repeat last announcement")) { say(lastAnnounce) }
         Ui.button(this, root, L.tr("यात्रियों की सूची", "Passenger list")) { readPassengers() }
         Ui.button(this, root, L.tr("वापस", "Back")) { finish() }
     }
@@ -319,14 +320,18 @@ class BusActivity : AppCompatActivity() {
                 while (k + 1 < CUES_KM.size && d <= CUES_KM[k + 1]) k++
                 stopCue = k + 1
                 val dist = CUES_KM[k].toInt()
-                say(if (dist > 20) L.tr("${stop.hi} स्टॉप $dist किलोमीटर आगे. यहाँ रुकना है.", "${stop.en} stop is $dist kilometres ahead. You must stop there.")
-                    else L.tr("${stop.hi} स्टॉप पास है. ब्रेक लगाना शुरू कीजिए.", "${stop.en} stop is close. Start braking."))
+                val msg = if (dist > 20) L.tr("${stop.hi} स्टॉप $dist किलोमीटर आगे. यहाँ रुकना है.", "${stop.en} stop is $dist kilometres ahead. You must stop there.")
+                    else L.tr("${stop.hi} स्टॉप पास है. ब्रेक लगाना शुरू कीजिए.", "${stop.en} stop is close. Start braking.")
+                if (k == 0) pa(msg, idx) else say(msg)
             }
             approachBeep(d)
-            if (stopped && throttle == 0 && policeHoldTicks == 0 && d <= CUES_KM[0] && !stopShortTold) {
-                stopShortTold = true
-                say(L.tr("स्टॉप से पहले रुक गए हैं. थोड़ा आगे बढ़ाइए.", "You stopped short of the stop. Move forward a little."), false)
-            }
+        if (speed >= 5f) stopShortTold = false
+        if (stopped && throttle == 0 && policeHoldTicks == 0 && !stopShortTold &&
+            obstacles.none { it.kind == "police" && it.km - km <= CUES_KM[0] }) {
+            stopShortTold = true
+            val left = kotlin.math.ceil(d).toInt()
+            say(L.tr("आप पहले ही रुक गए हैं. ${stop.hi} स्टॉप अभी $left किलोमीटर आगे है. गैस बढ़ाइए.", "You stopped early. ${stop.en} stop is still $left kilometres ahead. Press accelerate."), false)
+        }
             return
         }
         km = stop.km   // countdown के दौरान बस स्टॉप से आगे नहीं निकलती
