@@ -98,12 +98,19 @@ async function send(to, template, data) {
 }
 
 const crypto = require('crypto');
+const fs = require('fs');
 
 // Email को Firestore में encrypt करके रखा जाता है (AES-256-GCM). Key Render के env variable EMAIL_KEY से आती है.
 function emailKey() {
-  const raw = (process.env.EMAIL_KEY || '').trim();
-  if (!raw) return null;
-  return crypto.createHash('sha256').update(raw).digest();
+  // Key Firebase वाली server secret से बनती है (Render env FIREBASE_KEY या secret file). अलग से कुछ सेट नहीं करना पड़ता.
+  let src = process.env.FIREBASE_KEY || '';
+  if (!src) {
+    for (const p of ['/etc/secrets/firebase-key.json', './firebase-key.json']) {
+      try { src = fs.readFileSync(p, 'utf8'); break; } catch (e) { /* अगला रास्ता */ }
+    }
+  }
+  if (!src) return null;
+  return crypto.createHash('sha256').update('blindhub-email-v1|' + src).digest();
 }
 
 /** Email को encrypt करता है. EMAIL_KEY न हो तो null लौटाता है. */
