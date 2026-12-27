@@ -88,24 +88,23 @@ class BusActivity : AppCompatActivity() {
 
         Ui.button(this, root, L.tr("सफ़र शुरू करें", "Start the trip")) { startTrip() }
         Ui.holdButton(this, root, L.tr("गैस बढ़ाएँ", "Accelerate")) {
-            if (started && !finished) throttle = (throttle + 5).coerceAtMost(100)
+            if (started && !finished) { braking = false; throttle = (throttle + 20).coerceAtMost(100) }
+            else say(L.tr("पहले सफ़र शुरू करें दबाइए.", "Press Start the trip first."))
         }
         Ui.holdButton(this, root, L.tr("ब्रेक लगाएँ", "Brake")) {
             if (started && !finished) {
-                throttle = (throttle - 10).coerceAtLeast(0)
-                speed = (speed - 6f).coerceAtLeast(0f)
-                hardBrakeThisTick = true; Sfx.play("bus_brake", 0.5f)
+                braking = true; throttle = 0; hardBrakeThisTick = speed > 60f; Sfx.play("bus_brake", 0.5f)
             }
         }
         Ui.holdButton(this, root, L.tr("बाईं लेन", "Left lane"), null, 400L) {
-            if (started && !finished) { lane = (lane - 1).coerceAtLeast(0); pressTurn(-1) }
+            if (started && !finished) { lane = (lane - 1).coerceAtLeast(0); pressTurn(-1); sayLane() }
         }
         Ui.holdButton(this, root, L.tr("दाईं लेन", "Right lane"), null, 400L) {
-            if (started && !finished) { lane = (lane + 1).coerceAtMost(2); pressTurn(1) }
+            if (started && !finished) { lane = (lane + 1).coerceAtMost(2); pressTurn(1); sayLane() }
         }
         Ui.button(this, root, L.tr("हॉर्न बजाएँ", "Honk")) { Sfx.play("bus_horn", 1f) }
         Ui.button(this, root, L.tr("स्थिति सुनें", "Read the status")) { readStatus() }
-        Ui.button(this, root, L.tr("आख़िरी घोषणा दोहराएँ", "Repeat last announcement")) { say(lastAnnounce) }
+        Ui.button(this, root, L.tr("आख़िरी घोषणा दोहराएँ", "Repeat last announcement")) { say(lastAnnounce.ifEmpty { L.tr("अभी कोई घोषणा नहीं.", "No announcement yet.") }) }
         Ui.button(this, root, L.tr("यात्रियों की सूची", "Passenger list")) { readPassengers() }
         Ui.button(this, root, L.tr("वापस", "Back")) { finish() }
     }
@@ -166,8 +165,34 @@ class BusActivity : AppCompatActivity() {
         TtsRouter.speak("game", s, flush)
     }
 
+    private var braking = false
+    private var obsWarnKm = -1f
+
+    private fun laneName(l: Int) = when (l) {
+        0 -> L.tr("बाईं लेन", "left lane")
+        1 -> L.tr("बीच की लेन", "middle lane")
+        else -> L.tr("दाईं लेन", "right lane")
+    }
+
+    private fun sayLane() {
+        if (turnDir == 0 && stopCountdownFor < 0) say(laneName(lane), false)
+    }
+
+    private fun warnObstacles() {
+        if (turnDir != 0 || stopCountdownFor >= 0) return
+        val ob = obstacles.firstOrNull { it.kind != "police" && it.km > km && it.km - km <= 40f && it.km > obsWarnKm } ?: return
+        obsWarnKm = ob.km
+        val what = when (ob.kind) {
+            "pothole" -> L.tr("गड्ढा", "Pothole")
+            "breaker" -> L.tr("स्पीड ब्रेकर", "Speed breaker")
+            else -> L.tr("गाय", "Cow")
+        }
+        val where = laneName(ob.lane)
+        say(L.tr("आगे $where में $what. लेन बदलें या ब्रेक लगाएँ.", "$what ahead in the $where. Change lane or brake."), false)
+    }
+
     private fun startTrip() {
-        if (started && !finished) return
+        if (started && !finished) { say(L.tr("सफ़र पहले से चल रहा है.", "The trip is already running.")); return }
         if (busLoop != 0) { Sfx.stop(busLoop); busLoop = 0 }
         stopCue = 0; stopShortTold = true; policeCue = 0; policeShortTold = false; policeWarnKm = -1f; policeHoldTicks = 0
         stopCountdownFor = -1; stopCountdownTicks = 0; hardBrakeThisTick = false
@@ -186,6 +211,7 @@ class BusActivity : AppCompatActivity() {
         nextObstacleKm = 120f
         nextTurnKm = 200f
         turnDir = 0
+        braking = false; obsWarnKm = -1f
         boardPassengers(0)
         say(L.tr(
             "सफ़र शुरू. मुंबई के डिपो से निकलिए. गैस से गति बढ़ेगी, ब्रेक से धीमी. बाईं या दाईं लेन बदल सकते हैं. पहला स्टॉप पुणे है.",
@@ -215,6 +241,11 @@ class BusActivity : AppCompatActivity() {
         val target = throttle * 1.2f
         speed += ((target - speed) * 0.08f).coerceIn(-12f, 6f)
         speed = speed.coerceIn(0f, 120f)
+        if (braking) {
+            throttle = 0
+            speed = (speed - 8f).coerceAtLeast(0f)
+            if (speed < 5f) { speed = 0f; braking = false; say(L.tr("बस रुक गई.", "The bus has stopped."), false) }
+        }
         val sf = (speed / 120f).coerceIn(0f, 1f)
         if (busLoop != 0) Sfx.tune(busLoop, 0.12f + 0.6f * sf, 0.6f + 1.0f * sf)
 
@@ -243,6 +274,7 @@ class BusActivity : AppCompatActivity() {
             if (policeHoldTicks == 0) say(L.tr("अब आगे बढ़ सकते हैं. गैस बढ़ाएँ.", "You can move now. Press accelerate."), false)
         }
         checkPolice()
+        warnObstacles()
         checkObstacles()
         spawnObstacles()
         checkStop()
@@ -258,9 +290,9 @@ class BusActivity : AppCompatActivity() {
             (nextStop >= stops.size || stops[nextStop].km - km > 60f) &&
             obstacles.none { it.kind == "police" && it.km - km < 80f }) {
             turnDir = if (Random.nextBoolean()) 1 else -1
-            turnDeadlineTicks = if (turnDir == 1) 24 else 28
-            say(if (turnDir == 1) L.tr("दाएँ मोड़ आ रहा है. 6 सेकंड में दाईं लेन दबाएँ.", "Right turn ahead. Press the right lane within 6 seconds.")
-                else L.tr("बाएँ मोड़ आ रहा है. 7 सेकंड में बाईं लेन दबाएँ.", "Left turn ahead. Press the left lane within 7 seconds."))
+            turnDeadlineTicks = if (turnDir == 1) 40 else 44
+            say(if (turnDir == 1) L.tr("दाएँ मोड़ आ रहा है. 10 सेकंड में दाईं लेन दबाएँ.", "Right turn ahead. Press the right lane within 10 seconds.")
+                else L.tr("बाएँ मोड़ आ रहा है. 11 सेकंड में बाईं लेन दबाएँ.", "Left turn ahead. Press the left lane within 11 seconds."))
             Sfx.play("turn_warning_tone", 0.8f); Sfx.play("traffic_indicator", 0.6f)
             nextTurnKm += 220f + Random.nextInt(0, 120)
         }
@@ -314,6 +346,7 @@ class BusActivity : AppCompatActivity() {
                 else L.tr("पुलिस चेकपोस्ट पास है. अभी ब्रेक लगाकर पूरी तरह रुकें.", "Police checkpoint is close. Brake now and stop completely."))
         }
         approachBeep(d)
+        if (speed >= 5f) policeShortTold = false
         if (stopped && throttle == 0 && policeHoldTicks == 0 && d <= CUES_KM[0] && !policeShortTold) {
             policeShortTold = true
             say(L.tr("चेकपोस्ट से पहले रुक गए हैं. थोड़ा आगे बढ़ाइए.", "You stopped short of the checkpoint. Move forward a little."), false)
@@ -396,10 +429,6 @@ class BusActivity : AppCompatActivity() {
             if (kind == "police" && stops.any { abs(it.km - nextObstacleKm) < 90f }) kind = "breaker"
             obstacles.add(Obstacle(nextObstacleKm, Random.nextInt(0, 3), kind))
             nextObstacleKm += 60f + Random.nextInt(0, 80)
-        }
-        // आगे की रुकावट का इशारा (जब 300 km दूर हो)
-        obstacles.filter { it.km - km in 280f..300f }.forEach { ob ->
-            if (ticks % 4L == 0L) Sfx.playLR("ding", 0.6f, 0.6f, 1f)
         }
     }
 
@@ -499,8 +528,8 @@ class BusActivity : AppCompatActivity() {
         private const val TICK_MS = 250L
         private const val DT = 0.25f
         private const val SCALE = 120f
-        private const val STOP_ZONE_KM = 10f
-        private const val POLICE_ZONE_KM = 20f
+        private const val STOP_ZONE_KM = 25f
+        private const val POLICE_ZONE_KM = 25f
         private val CUES_KM = floatArrayOf(80f, 40f, 20f)
     }
 }
