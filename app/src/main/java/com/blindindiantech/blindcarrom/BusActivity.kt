@@ -224,7 +224,7 @@ class BusActivity : AppCompatActivity() {
                 arriveAt(nextStop)
             } else {
                 stopCountdownTicks--
-                if (stopCountdownTicks % 4 == 0 && stopCountdownTicks >= 4) {
+                if (stopCountdownTicks % 4 == 0) {
                     val n = stopCountdownTicks / 4 + 1
                     say(n.toString())
                 }
