@@ -92,10 +92,10 @@ class BusActivity : AppCompatActivity() {
             }
         }
         Ui.holdButton(this, root, L.tr("बाईं लेन", "Left lane"), null, 400L) {
-            if (started && !finished) lane = (lane - 1).coerceAtLeast(0)
+            if (started && !finished) { lane = (lane - 1).coerceAtLeast(0); pressTurn(-1) }
         }
         Ui.holdButton(this, root, L.tr("दाईं लेन", "Right lane"), null, 400L) {
-            if (started && !finished) lane = (lane + 1).coerceAtMost(2)
+            if (started && !finished) { lane = (lane + 1).coerceAtMost(2); pressTurn(1) }
         }
         Ui.button(this, root, L.tr("हॉर्न बजाएँ", "Honk")) { Sfx.play("bus_horn", 1f) }
         Ui.button(this, root, L.tr("स्थिति सुनें", "Read the status")) { readStatus() }
@@ -118,8 +118,21 @@ class BusActivity : AppCompatActivity() {
         if (busLoop != 0) { Sfx.stop(busLoop); busLoop = 0 }
     }
 
+    private var turnDir = 0
+    private var turnDeadlineTicks = 0
+    private var nextTurnKm = 200f
     private var stopCountdownFor = -1
     private var stopCountdownTicks = 0
+
+    private fun pressTurn(dir: Int) {
+        if (turnDir != 0 && turnDir == dir) {
+            turnDir = 0
+            turnDeadlineTicks = 0
+            score += 30
+            Sfx.play("ui_apply", 0.6f)
+            say(L.tr("मोड़ सही लिया.", "Turn taken."))
+        }
+    }
 
     private fun say(s: String, flush: Boolean = true) {
         status.text = s
@@ -141,6 +154,8 @@ class BusActivity : AppCompatActivity() {
         passengers.clear()
         obstacles.clear()
         nextObstacleKm = 120f
+        nextTurnKm = 200f
+        turnDir = 0
         boardPassengers(0)
         say(L.tr(
             "सफ़र शुरू. मुंबई के डिपो से निकलिए. गैस से गति बढ़ेगी, ब्रेक से धीमी. बाईं या दाईं लेन बदल सकते हैं. पहला स्टॉप पुणे है.",
@@ -234,6 +249,23 @@ class BusActivity : AppCompatActivity() {
                     nextStop++
                     say(L.tr("स्टॉप छूट गया. यात्री शिकायत कर रहे हैं.", "You missed the stop. Passengers are complaining."))
                 }
+            }
+        }
+        // मोड़: दाएँ के लिए 6 सेकंड, बाएँ के लिए 7 सेकंड में सही लेन दबाएँ
+        if (turnDir == 0 && km >= nextTurnKm && nextTurnKm < stops.last().km - 80f) {
+            turnDir = if (Random.nextBoolean()) 1 else -1
+            turnDeadlineTicks = if (turnDir == 1) 24 else 28
+            say(if (turnDir == 1) L.tr("दाएँ मोड़ आ रहा है. 6 सेकंड में दाईं लेन दबाएँ.", "Right turn ahead. Press the right lane within 6 seconds.")
+                else L.tr("बाएँ मोड़ आ रहा है. 7 सेकंड में बाईं लेन दबाएँ.", "Left turn ahead. Press the left lane within 7 seconds."))
+            nextTurnKm += 220f + Random.nextInt(0, 120)
+        }
+        if (turnDir != 0) {
+            turnDeadlineTicks--
+            if (turnDeadlineTicks <= 0) {
+                turnDir = 0
+                Sfx.play("accident_crash", 1f)
+                passengers.forEach { p -> p.mood = (p.mood - 20).coerceAtLeast(0) }
+                say(L.tr("मोड़ छूट गया! दुर्घटना हुई.", "You missed the turn! Accident."))
             }
         }
         if (ticks % 40L == 0L) passengers.forEach { it.mood = (it.mood - 1).coerceAtLeast(0) }
