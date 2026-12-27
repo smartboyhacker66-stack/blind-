@@ -147,15 +147,29 @@ class BusActivity : AppCompatActivity() {
         }
     }
 
+    private var lastAnnounce = ""
+
+    /** Train game style: chime first, then the announcement voice. */
+    private fun pa(text: String, idx: Int) {
+        Sfx.play("bus_stop_chime", 0.8f)
+        handler.postDelayed({
+            if (running && !finished && nextStop == idx && stopCountdownFor != idx) {
+                lastAnnounce = text; status.text = text
+                TtsRouter.speak("announce", text, true)
+            }
+        }, 1500)
+    }
+
     private fun say(s: String, flush: Boolean = true) {
         status.text = s
+        if (flush && s.length > 3) lastAnnounce = s
         TtsRouter.speak("game", s, flush)
     }
 
     private fun startTrip() {
         if (started && !finished) return
         if (busLoop != 0) { Sfx.stop(busLoop); busLoop = 0 }
-        stopCue = 0; stopShortTold = false; policeCue = 0; policeShortTold = false; policeWarnKm = -1f; policeHoldTicks = 0
+        stopCue = 0; stopShortTold = true; policeCue = 0; policeShortTold = false; policeWarnKm = -1f; policeHoldTicks = 0
         stopCountdownFor = -1; stopCountdownTicks = 0; hardBrakeThisTick = false
         started = true; Sfx.play("bus_engine_start", 1f); busLoop = Sfx.playLoopRate("bus_engine_loop", 0f, 0.8f)
         finished = false
@@ -225,7 +239,7 @@ class BusActivity : AppCompatActivity() {
 
         // रुकावटें: जब बस उनके पास पहुँचे
         if (policeHoldTicks > 0) {
-            policeHoldTicks--; speed = 0f; throttle = 0
+            policeHoldTicks--; speed = 0f; throttle = 0; stopShortTold = true
             if (policeHoldTicks == 0) say(L.tr("अब आगे बढ़ सकते हैं. गैस बढ़ाएँ.", "You can move now. Press accelerate."), false)
         }
         checkPolice()
@@ -357,7 +371,7 @@ class BusActivity : AppCompatActivity() {
     }
 
     private fun resetStopCues() {
-        stopCue = 0; stopShortTold = false; stopCountdownFor = -1; stopCountdownTicks = 0
+        stopCue = 0; stopShortTold = true; stopCountdownFor = -1; stopCountdownTicks = 0
     }
 
     private fun missStop(idx: Int) {
