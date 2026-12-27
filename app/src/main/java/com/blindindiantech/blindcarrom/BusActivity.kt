@@ -299,7 +299,7 @@ class BusActivity : AppCompatActivity() {
                 else L.tr("पुलिस चेकपोस्ट पास है. अभी ब्रेक लगाकर पूरी तरह रुकें.", "Police checkpoint is close. Brake now and stop completely."))
         }
         approachBeep(d)
-        if (stopped && throttle == 0 && d <= CUES_KM[0] && !policeShortTold) {
+        if (stopped && throttle == 0 && policeHoldTicks == 0 && d <= CUES_KM[0] && !policeShortTold) {
             policeShortTold = true
             say(L.tr("चेकपोस्ट से पहले रुक गए हैं. थोड़ा आगे बढ़ाइए.", "You stopped short of the checkpoint. Move forward a little."), false)
         }
@@ -323,7 +323,7 @@ class BusActivity : AppCompatActivity() {
                     else L.tr("${stop.hi} स्टॉप पास है. ब्रेक लगाना शुरू कीजिए.", "${stop.en} stop is close. Start braking."))
             }
             approachBeep(d)
-            if (stopped && throttle == 0 && d <= CUES_KM[0] && !stopShortTold) {
+            if (stopped && throttle == 0 && policeHoldTicks == 0 && d <= CUES_KM[0] && !stopShortTold) {
                 stopShortTold = true
                 say(L.tr("स्टॉप से पहले रुक गए हैं. थोड़ा आगे बढ़ाइए.", "You stopped short of the stop. Move forward a little."), false)
             }
