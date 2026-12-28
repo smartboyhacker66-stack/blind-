@@ -1284,7 +1284,16 @@ function createApp(store, hub, opts = {}) {
       if (!t) return send(res, 404, { error: 'not_found' });
       if (act === 'view') return send(res, 200, T.view(t, user.id));
       if (act === 'claim') return reply(T.claim(t, user.id, body.name));
-      if (act === 'start') return reply(T.startMatch(t, user.id, Number(body.match)));
+      if (act === 'start') {
+        const m = T.matchOf(t, Number(body.match));
+        if (!m) return reply(T.startMatch(t, user.id, Number(body.match)));
+        const users = m.slots.map((s) => ({ id: s.userId, name: s.name }));
+        const made = race.create(users[0], { max: users.length });
+        if (made.error) return reply(made);
+        race.rooms.get(made.code).tournament = { id: t.id, match: m.no };
+        for (const u of users.slice(1)) { const j = race.join(u, made.code); if (j.error) return reply(j); }
+        return reply(T.startMatch(t, user.id, m.no, made.code));
+      }
       if (act === 'next') return reply(T.nextRound(t, user.id));
       if (act === 'finish') return reply(T.finish(t, user.id));
       return send(res, 404, { error: 'not_found' });

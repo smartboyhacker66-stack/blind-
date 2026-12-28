@@ -338,7 +338,7 @@ class Race {
         }
       }
       const active = room.players.filter((p) => !p.left);
-      if (active.length === 0 || active.every((p) => p.finished) || (room.firstFinishAt && t - room.firstFinishAt > 20000)) { room.status = 'done'; break; }
+      if (active.length === 0 || active.every((p) => p.finished) || (room.firstFinishAt && t - room.firstFinishAt > 20000)) { room.status = 'done'; if (room.tournament) require('./tournament.js').onRaceDone(room); break; }
     }
     room.last = t;
   }

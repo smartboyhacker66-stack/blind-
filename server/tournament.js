@@ -5,7 +5,7 @@
 // Item use (patch, puncture, power patch, slap) is blocked in tournament races.
 const crypto = require('crypto');
 
-const MAX_PLAYERS = 4;
+const MAX_PLAYERS = 3;   // race engine supports 2 or 3 per room
 const MIN_PLAYERS = 2;
 const tournaments = new Map(); // id -> tournament
 const byCreator = new Map();   // creatorId -> id (one open tournament per creator)
@@ -74,13 +74,28 @@ function claim(t, userId, username) {
   return fail('no_slot_for_name');
 }
 
-function startMatch(t, creatorId, matchNo) {
+function matchOf(t, matchNo) { return currentRound(t).find((x) => x.no === matchNo) || null; }
+
+function startMatch(t, creatorId, matchNo, code) {
   if (t.creatorId !== creatorId) return fail('not_creator');
-  const m = currentRound(t).find((x) => x.no === matchNo);
+  const m = matchOf(t, matchNo);
   if (!m) return fail('no_match');
   if (m.status !== 'ready') return fail('match_not_ready');
   m.status = 'running';
+  m.code = code || null;
   return { ok: true, userIds: m.slots.map((s) => s.userId) };
+}
+
+// Called by race.js when a tournament race room is done.
+function onRaceDone(room) {
+  const ref = room && room.tournament;
+  if (!ref) return fail('not_tournament');
+  const t = tournaments.get(ref.id);
+  if (!t) return fail('no_tournament');
+  const order = room.players.slice()
+    .sort((a, b) => (b.finished - a.finished) || (a.finished ? a.time - b.time : b.pos - a.pos))
+    .map((p) => p.id);
+  return finishMatch(t, ref.match, order);
 }
 
 // Called by the race room when a match ends. orderedUserIds: first place first.
@@ -136,7 +151,7 @@ function view(t, userId) {
   return {
     id: t.id, status: t.status, round: t.round, role, champion: t.champion,
     matches: currentRound(t).map((m) => ({
-      no: m.no, status: m.status,
+      no: m.no, status: m.status, code: m.code || null,
       players: m.slots.map((s) => s.name),
       results: m.results ? m.results.map((u) => {
         const s = m.slots.find((x) => x.userId === u); return s ? s.name : '';
@@ -148,4 +163,4 @@ function view(t, userId) {
 // Race rooms call this. Tournament races allow no items.
 function itemsAllowed(room) { return !(room && room.tournament); }
 
-module.exports = { create, get, claim, startMatch, finishMatch, nextRound, finish, view, itemsAllowed, MAX_PLAYERS, MIN_PLAYERS };
+module.exports = { create, get, claim, matchOf, startMatch, finishMatch, onRaceDone, nextRound, finish, view, itemsAllowed, MAX_PLAYERS, MIN_PLAYERS };
