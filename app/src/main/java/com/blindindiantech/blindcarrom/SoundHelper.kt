@@ -94,6 +94,7 @@ object Sfx {
         "khatpat", "mine", "pin", "ping", "route_central_ghatkopar_en", "route_central_ghatkopar_hi",
         "route_harbour_goregaon_en", "route_harbour_goregaon_hi", "route_harbour_panvel_en", "route_harbour_panvel_hi", "route_rajdhani_en", "route_rajdhani_hi",
         "route_transharbour_panvel_en", "route_transharbour_panvel_hi", "route_transharbour_vashi_en", "route_transharbour_vashi_hi", "tick", "wrench",
+        "bus_board_ding", "bus_passenger_talk", "bus_rain", "eng_bike_cruiser", "eng_bike_nimble", "eng_bike_sprint", "eng_car_heavy", "eng_car_petrol", "eng_car_sedan", "eng_car_sport", "eng_vip_super_bike",
     )
 
     fun init(context: Context) {

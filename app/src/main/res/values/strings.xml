@@ -68,4 +68,5 @@
     <string name="btn_runner">Gali Daud: audio runner game</string>
     <string name="btn_match">Ratna Mel: gem matching game</string>
     <string name="btn_chat">Chat with players</string>
+    <string name="btn_link_email">पुराना खाता: ईमेल जोड़ें / Connect email (old account)</string>
 </resources>

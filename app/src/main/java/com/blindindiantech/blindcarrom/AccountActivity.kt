@@ -107,6 +107,11 @@ class AccountActivity : AppCompatActivity() {
             })
         }
 
+        val linkBtn = Button(this)
+        linkBtn.text = L.tr("पुराना खाता: ईमेल जोड़ें", "Old account: connect email")
+        linkBtn.setOnClickListener { startActivity(android.content.Intent(this, LinkEmailActivity::class.java)) }
+        root.addView(linkBtn)
+
         val sv = ScrollView(this)
         sv.addView(root)
         setContentView(sv)

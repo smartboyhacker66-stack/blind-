@@ -525,6 +525,14 @@
                 android:textSize="16sp" />
 
             <Button
+                android:id="@+id/btnLinkEmail"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:minHeight="72dp"
+                android:text="@string/btn_link_email"
+                android:textSize="18sp" />
+            <Button
                 android:id="@+id/btnDelAccount"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

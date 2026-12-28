@@ -164,7 +164,11 @@ class MainActivity : AppCompatActivity() {
             Fx.press(this, "start")
             startActivity(Intent(this, ShopActivity::class.java))
         }
-        findViewById<Button>(R.id.btnDelAccount).setOnClickListener {
+        findViewById<Button>(R.id.btnLinkEmail).setOnClickListener {
+Fx.press(this, "start")
+startActivity(Intent(this, LinkEmailActivity::class.java))
+}
+findViewById<Button>(R.id.btnDelAccount).setOnClickListener {
             Fx.press(this, "exit")
             startActivity(Intent(this, AccountActivity::class.java))
         }
