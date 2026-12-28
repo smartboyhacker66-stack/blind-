@@ -1276,6 +1276,18 @@ function createApp(store, hub, opts = {}) {
       const left = rec.powerPatches - 1;
       await store.updateUser(user.id, { powerPatches: left });
       return send(res, 200, { ok: true, mode: r.mode, left });
+    }    if (path.startsWith('/api/tournament/') && req.method === 'POST') {
+      const T = require('./tournament.js');
+      const act = path.slice('/api/tournament/'.length);
+      if (act === 'create') return reply(T.create(user.id, body.matches));
+      const t = T.get(String(body.id || ''));
+      if (!t) return send(res, 404, { error: 'not_found' });
+      if (act === 'view') return send(res, 200, T.view(t, user.id));
+      if (act === 'claim') return reply(T.claim(t, user.id, body.name));
+      if (act === 'start') return reply(T.startMatch(t, user.id, Number(body.match)));
+      if (act === 'next') return reply(T.nextRound(t, user.id));
+      if (act === 'finish') return reply(T.finish(t, user.id));
+      return send(res, 404, { error: 'not_found' });
     }    if (path === '/api/race/input' && req.method === 'POST') return reply(race.input(user.id, body));
     if (path === '/api/race/leave' && req.method === 'POST') { race.leave(user.id); return send(res, 200, { ok: true }); }
 

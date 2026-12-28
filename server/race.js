@@ -75,6 +75,7 @@ class Race {
 
   // थप्पड़: इंतज़ार वाले या चलते कमरे में, एक ही कमरे के किसी खिलाड़ी को
   slap(userId, targetName, now = this.now()) {
+    if (!require('./tournament.js').itemsAllowed(this._room(userId))) return { ok: false, error: 'tournament_no_items' };
     const room = this._room(userId); if (!room) return { error: 'not_found' };
     const me = room.players.find((p) => p.id === userId);
     const t = room.players.find((p) => p.id !== userId && String(p.name).toLowerCase() === String(targetName || '').toLowerCase());
@@ -94,6 +95,7 @@ class Race {
 
   // दोनों बाइकें थोड़ी देर चलकर आपस में टकराकर गिर जाएँगी
   accident(userId, targetName, now = this.now()) {
+    if (!require('./tournament.js').itemsAllowed(this._room(userId))) return { ok: false, error: 'tournament_no_items' };
     const room = this._room(userId); if (!room) return { error: 'not_found' };
     this._advance(room, now);
     const tid = this.targetId(userId, targetName);
@@ -107,6 +109,7 @@ class Race {
 
   // पंचर पैच: Golden Pass से भी नहीं रुकता. सामने वाले की गति कुछ देर के लिए बहुत घट जाती है.
   locationPatch(userId, targetName, at, now = this.now()) {
+    if (!require('./tournament.js').itemsAllowed(this._room(userId))) return { ok: false, error: 'tournament_no_items' };
     const room = this._room(userId); if (!room) return { error: 'not_found' };
     this._advance(room, now);
     const tid = this.targetId(userId, targetName);
@@ -122,6 +125,7 @@ class Race {
   }
 
   powerPatch(userId, targetName, mode, now = this.now()) {
+    if (!require('./tournament.js').itemsAllowed(this._room(userId))) return { ok: false, error: 'tournament_no_items' };
     const room = this._room(userId); if (!room) return { error: 'not_found' };
     this._advance(room, now);
     if (mode !== 'puncture' && mode !== 'accident') return { error: 'bad_mode' };
@@ -135,6 +139,7 @@ class Race {
     return { ok: true, mode };
   }
   puncture(userId, targetName, now = this.now()) {
+    if (!require('./tournament.js').itemsAllowed(this._room(userId))) return { ok: false, error: 'tournament_no_items' };
     const room = this._room(userId); if (!room) return { error: 'not_found' };
     this._advance(room, now);
     const tid = this.targetId(userId, targetName);
