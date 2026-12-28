@@ -90,6 +90,8 @@ async function send(to, template, data) {
       console.error('[mailer]', template, 'status', res.status, txt.slice(0, 200));
       return { ok: false, status: res.status };
     }
+    const out = await res.json().catch(() => ({}));
+    console.log('[mailer]', template, 'accepted by Brevo', out.messageId || '');
     return { ok: true };
   } catch (e) {
     console.error('[mailer]', template, 'network error', e.message);
