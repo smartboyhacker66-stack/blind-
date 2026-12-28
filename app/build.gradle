@@ -12,7 +12,7 @@ android {
         applicationId "com.blindindiantech.blindcarrom"
         minSdk 24
         targetSdk 36
-        versionCode 245
+        versionCode 246
         versionName "3.0.0"
     }
 
