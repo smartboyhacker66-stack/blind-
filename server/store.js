@@ -11,7 +11,6 @@ class MemoryStore {
     this.notifs = []; this.settings = new Map();
   }
   async countUsers() { return this.users.size; }
-  async unlinkAllEmails() { let n = 0; for (const x of this.users.values()) if (x.emailEnc) { x.emailEncOld = x.emailEnc; x.emailEnc = null; n++; } return n; }
   async deleteUser(id) {
     this.users.delete(id);
     for (const [k, v] of Array.from(this.sessions.entries())) if (v.id === id) this.sessions.delete(k);
@@ -52,15 +51,6 @@ class MemoryStore {
 
 class FirestoreStore {
   constructor(db) { this.db = db; this.kind = 'firestore'; }
-  async unlinkAllEmails() {
-    const q = await this.db.collection('users').get();
-    let n = 0;
-    for (const d of q.docs) {
-      const enc = d.data().emailEnc;
-      if (enc) { await d.ref.update({ emailEnc: null, emailEncOld: enc }); n++; }
-    }
-    return n;
-  }
   async countUsers() { const r = await this.db.collection('users').count().get(); return r.data().count; }
   async deleteUser(id) {
     await this.db.collection('users').doc(id).delete();
