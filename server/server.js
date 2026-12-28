@@ -1472,13 +1472,6 @@ function start() {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const admin = token ? createAdmin({ store, hub, token, ctl, passHash: process.env.ADMIN_PASS_HASH }) : null;
   setInterval(() => hub.tick(), 5000).unref();
-  // one-time: disconnect every linked email (owner request, 2026-12-28). Old value is kept in emailEncOld.
-  (async () => {
-    if (await store.getSetting('emailUnlink20261228')) return;
-    const n = await store.unlinkAllEmails();
-    await store.setSetting('emailUnlink20261228', Date.now());
-    console.log('[migrate] email links removed:', n);
-  })().catch((e) => console.error('[migrate] email unlink failed:', e && e.message));
   const server = createApp(store, hub, { admin, banned, ctl, race });
   const port = Number(process.env.PORT) || 10000;
   server.listen(port, '0.0.0.0', () => {
