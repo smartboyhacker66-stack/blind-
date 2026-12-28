@@ -555,7 +555,11 @@ function createApp(store, hub, opts = {}) {
       const email = String(body.email || '').trim().toLowerCase();
       if (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'bad_email' });
       const rec = await store.getUserByName(auth.nameKey(body.username || ''));
-      if (rec && !rec.emailEnc && !limited(rec.id + ':lcode', 3, 3600000)) {
+      if (!rec) console.log('[link] skipped: username not found');
+      else if (rec.emailEnc) console.log('[link] skipped: account already has an email');
+      const blocked = rec && !rec.emailEnc && limited(rec.id + ':lcode', 3, 3600000);
+      if (blocked) console.log('[link] skipped: 3 codes per hour limit');
+      if (rec && !rec.emailEnc && !blocked) {
         const code = String(Math.floor(100000 + Math.random() * 900000));
         linkCodes.set(rec.id, { hash: crypto.createHash('sha256').update(code).digest('hex'), email, exp: Date.now() + 600000, tries: 0 });
         const sent = await mailer.send(email, 'verification', { name: rec.name, code, minutes: 10 });
