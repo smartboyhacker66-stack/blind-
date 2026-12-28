@@ -1606,7 +1606,7 @@ private fun routeFromJson(txt: String): Route? = try {
             val name = when (want) { 1 -> "train_accel"; 2 -> "train_decel"; 3 -> "train_cruise_hi"; else -> "train_cruise" }
             rollStream = Sfx.playLoopRate(name, 0f, 1f)
         }
-        Sfx.tune(engineStream, 0.12f + 0.8f * f, 0.55f + 1.6f * f)
+        Sfx.tune(engineStream, 0.15f + 0.85f * f, 0.55f + 2.05f * f)
         Sfx.tune(humStream, 0.05f + 0.25f * f, 1.0f + 0.3f * f)
         Sfx.tune(rollStream, if (speed < 0.3f) 0f else 0.15f + 0.6f * f, 0.85f + 0.4f * f)
         // झटके: गति के साथ बीच-बीच में पटरी का जोड़ (जेरक)
