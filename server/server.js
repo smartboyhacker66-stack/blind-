@@ -558,7 +558,12 @@ function createApp(store, hub, opts = {}) {
       if (rec && !rec.emailEnc && !limited(rec.id + ':lcode', 3, 3600000)) {
         const code = String(Math.floor(100000 + Math.random() * 900000));
         linkCodes.set(rec.id, { hash: crypto.createHash('sha256').update(code).digest('hex'), email, exp: Date.now() + 600000, tries: 0 });
-        mailer.send(email, 'verification', { name: rec.name, code, minutes: 10 }).catch(() => {});
+        const sent = await mailer.send(email, 'verification', { name: rec.name, code, minutes: 10 });
+        if (!sent.ok) {
+          console.error('[link] verification email not sent:', sent.error || sent.status);
+          linkCodes.delete(rec.id);
+          return send(res, 502, { error: 'mail_failed' });
+        }
       }
       return send(res, 200, { ok: true });
     }

@@ -70,7 +70,7 @@ function render(template, data) {
 /** ईमेल भेजता है. कभी throw नहीं करता, नतीजा { ok, ... } लौटाता है. */
 async function send(to, template, data) {
   const key = (process.env.BREVO_API_KEY || '').trim();
-  if (!key) return { ok: false, error: 'no_key' };
+  if (!key) { console.error('[mailer]', template, 'BREVO_API_KEY is not set'); return { ok: false, error: 'no_key' }; }
   if (!to || !String(to).includes('@')) return { ok: false, error: 'bad_recipient' };
   let mail;
   try { mail = render(template, data); } catch (e) { return { ok: false, error: 'bad_template' }; }
