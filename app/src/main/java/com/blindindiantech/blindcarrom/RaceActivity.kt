@@ -87,7 +87,7 @@ class RaceActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         })
     }
-    override fun onResume() { super.onResume(); syncOwnedItems() }
+    override fun onResume() { super.onResume(); visible = true; syncOwnedItems() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         syncOwnedItems()
@@ -492,17 +492,36 @@ private fun say(text: String, flush: Boolean = true) {
         }
     }
 
+    // bikes: engine and effects are generated in code (Synth); cars keep the recorded loops
+    private var bikeAudio: DriveAudio? = null
+    private var visible = true
+
     private fun startEngineFor(vehId: String) {
-        if (vehId == engineVeh && engine != 0) return
-        Sfx.stop(engine)
+        val bike = vehId.contains("bike")
+        if (bike && !visible) return
+        if (vehId == engineVeh && (engine != 0 || bikeAudio != null)) return
+        stopEngine()
         engineVeh = vehId
-        engine = Sfx.playLoopRate("eng_$vehId", 0f, 0.6f)
+        if (bike) bikeAudio = DriveAudio().also { it.start() }
+        else engine = Sfx.playLoopRate("eng_$vehId", 0f, 0.6f)
     }
 
     private fun stopEngine() {
+        bikeAudio?.stop()
+        bikeAudio = null
         Sfx.stop(engine)
         engine = 0
         engineVeh = ""
+    }
+
+    private fun bikeFx(recorded: String, synth: String) {
+        if (engineVeh.contains("bike")) Synth.play(synth) else Sfx.play(recorded, 1f)
+    }
+
+    override fun onPause() {
+        visible = false
+        if (bikeAudio != null) stopEngine()
+        super.onPause()
     }
 
     private fun sendInput(boost: Boolean) {
@@ -557,6 +576,12 @@ private fun say(text: String, flush: Boolean = true) {
         val myVeh = you.optString("vehicle")
         if (myVeh.isNotEmpty()) startEngineFor(myVeh)
         if (engine != 0) Sfx.tune(engine, 0.1f + 0.5f * (kmh / 170f), 0.6f + 1.4f * (kmh / 170f))
+        bikeAudio?.let {
+            val k = (kmh / 170f).toFloat().coerceIn(0f, 1f)
+            it.speed = k
+            it.rpm = 0.12f + 0.85f * k
+            it.load = if (k > 0f) 0.6f else 0f
+        }
 
         if (status == "countdown") {
             val sec = (j.optLong("countdown") / 1000L).toInt() + 1
@@ -583,11 +608,11 @@ private fun say(text: String, flush: Boolean = true) {
                 "slap" -> { Sfx.play("slap_sound", 1f); if (e.optBoolean("toYou")) { buzz(); say(L.tr("$who ने आपको थप्पड़ मारा!", "$who slapped you!"), false) } else say(L.tr("$who ने ${e.optString("toName")} को थप्पड़ मारा!", "$who slapped ${e.optString("toName")}!"), false) }
                 "patch_used" -> if (e.optBoolean("toYou")) say(L.tr("चेतावनी! $who ने आप पर दुर्घटना पैच लगाया है.", "Warning! $who used an Accident Patch on you."), true) else if (!mine) say(L.tr("$who ने ${e.optString("toName")} पर दुर्घटना पैच लगाया.", "$who used an Accident Patch on ${e.optString("toName")}."), false)
                 "puncture" -> { Synth.play("pin", 0f, 1f); if (e.optBoolean("toYou")) { buzz(); say(L.tr("चेतावनी! $who ने आपकी बाइक पंचर कर दी. गति बहुत घट गई.", "Warning! $who punctured your bike. Your speed has dropped a lot."), true) } else if (!mine) say(L.tr("$who ने ${e.optString("toName")} की बाइक पंचर की.", "$who punctured ${e.optString("toName")}'s bike."), false) }
-                "accident" -> { Sfx.play("heavy_bike_crash", 1f); say(if (mine) L.tr("टक्कर! आपकी बाइक गिर गई. वर्कशॉप में मरम्मत कराइए.", "Crash! Your bike went down. Repair it at the workshop.") else L.tr("$who की बाइक टकराकर गिर गई.", "$who's bike crashed."), true) }
+                "accident" -> { bikeFx("heavy_bike_crash", "crash"); say(if (mine) L.tr("टक्कर! आपकी बाइक गिर गई. वर्कशॉप में मरम्मत कराइए.", "Crash! Your bike went down. Repair it at the workshop.") else L.tr("$who की बाइक टकराकर गिर गई.", "$who's bike crashed."), true) }
                 "bump" -> if (mine) { Sfx.play("train_brake_clunk", 0.5f); say(L.tr("स्पीड ब्रेकर!", "Speed breaker!"), false) }
                 "fuel_low" -> if (mine) say(L.tr("ईंधन कम है.", "Fuel is low."), false)
-                "fuel_empty" -> if (mine) { Sfx.play("engine_sputter", 1f); say(L.tr("चेतावनी! ईंधन ख़त्म. टक्कर से बचने के लिए पंद्रह सेकंड में रेस से बाहर निकलिए!", "Warning! Out of fuel. Exit the race within fifteen seconds to avoid a collision!"), true) } else say(L.tr("$who का ईंधन ख़त्म हो गया.", "$who ran out of fuel."), false)
-                "crash" -> { Sfx.play("heavy_bike_crash", 1f); val pt = e.optJSONArray("parts"); val ps = if (pt == null) "" else (0 until pt.length()).joinToString(", ") { pt.getString(it) }
+                "fuel_empty" -> if (mine) { bikeFx("engine_sputter", "khatpat"); say(L.tr("चेतावनी! ईंधन ख़त्म. टक्कर से बचने के लिए पंद्रह सेकंड में रेस से बाहर निकलिए!", "Warning! Out of fuel. Exit the race within fifteen seconds to avoid a collision!"), true) } else say(L.tr("$who का ईंधन ख़त्म हो गया.", "$who ran out of fuel."), false)
+                "crash" -> { bikeFx("heavy_bike_crash", "crash"); val pt = e.optJSONArray("parts"); val ps = if (pt == null) "" else (0 until pt.length()).joinToString(", ") { pt.getString(it) }
                     say(if (mine) L.tr("टक्कर! बिगड़े पुर्ज़े: $ps. वर्कशॉप में मरम्मत कराइए.", "Collision! Destroyed parts: $ps. Repair at the workshop.") else L.tr("$who की गाड़ी टकरा गई.", "$who's vehicle crashed."), true) }
             }
         }
