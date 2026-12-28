@@ -69,4 +69,5 @@
     <string name="btn_match">Ratna Mel: gem matching game</string>
     <string name="btn_chat">Chat with players</string>
     <string name="btn_link_email">पुराना खाता: ईमेल जोड़ें / Connect email (old account)</string>
+    <string name="btn_tournament">टूर्नामेंट रूम / Tournament room</string>
 </resources>

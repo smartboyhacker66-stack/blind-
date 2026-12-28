@@ -168,6 +168,10 @@ class MainActivity : AppCompatActivity() {
 Fx.press(this, "start")
 startActivity(Intent(this, LinkEmailActivity::class.java))
 }
+findViewById<Button>(R.id.btnTournament).setOnClickListener {
+Fx.press(this, "start")
+startActivity(Intent(this, TournamentActivity::class.java))
+}
 findViewById<Button>(R.id.btnDelAccount).setOnClickListener {
             Fx.press(this, "exit")
             startActivity(Intent(this, AccountActivity::class.java))
