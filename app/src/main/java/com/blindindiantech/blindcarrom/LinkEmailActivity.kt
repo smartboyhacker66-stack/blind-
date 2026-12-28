@@ -130,6 +130,7 @@ class LinkEmailActivity : AppCompatActivity() {
     private fun msg(code: Int, err: String): String = when (err) {
         "bad_code" -> L.tr("कोड गलत है या उसकी समय सीमा खत्म हो गई है.", "Wrong or expired code.")
         "not_verified" -> L.tr("पहले ईमेल कोड जाँचें.", "Verify the email code first.")
+        "mail_failed" -> L.tr("ईमेल भेजा नहीं जा सका. थोड़ी देर बाद कोशिश करें.", "The email could not be sent. Please try again later.")
         "already_linked" -> L.tr("इस खाते में ईमेल पहले से जुड़ा है.", "This account already has an email.")
         "not_authorized" -> L.tr("पासवर्ड, Telegram कोड या एडमिन मंज़ूरी में से कुछ चाहिए.", "A password, Telegram code or admin approval is needed.")
         "bad_login" -> L.tr("पासवर्ड गलत है.", "Wrong password.")
