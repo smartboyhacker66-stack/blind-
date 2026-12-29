@@ -46,7 +46,7 @@ class Race {
     const code = newCode(this.rooms);
     if (!code) return { error: 'try_again' };
     const length = LENGTHS.includes(Number(opts.length)) ? Number(opts.length) : 1500;
-    const max = Number(opts.max) === 3 ? 3 : 2;
+    const max = [2, 3, 4].includes(Number(opts.max)) ? Number(opts.max) : 2;
     const room = { code, status: 'waiting', createdAt: this.now(), startAt: 0, last: 0, host: user.id, max, length,
       players: [this._player(user, opts.vehicle, opts.fuel)], winner: null, firstFinishAt: 0, seq: 0, events: [] };
     this.rooms.set(code, room); this.byUser.set(user.id, code);

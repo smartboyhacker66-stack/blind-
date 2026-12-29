@@ -72,7 +72,7 @@ class RaceActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
     private fun vehIndex(): Int = vehicles.indexOfFirst { it.id == prefs.getString("race_vehicle", "bike_nimble") }.let { if (it < 0) 0 else it }
     private fun veh(): Veh = vehicles[vehIndex()].let { if (it in allowedVehicles()) it else vehicles[0] }
-    private fun maxP(): Int = if (prefs.getInt("race_max", 2) == 3) 3 else 2
+    private fun maxP(): Int = prefs.getInt("race_max", 2).coerceIn(2, 4)
     private fun lenM(): Int = prefs.getInt("race_len", 1500).let { if (it in lengths) it else 1500 }
     private fun vehName(id: String): String = vehicles.firstOrNull { it.id == id }?.let { L.tr(it.hi, it.en) } ?: id
 
@@ -244,7 +244,7 @@ private fun say(text: String, flush: Boolean = true) {
             screenMenu()
         }
         button(L.tr("खिलाड़ी: ${maxP()}. बदलने के लिए दबाएँ", "Players: ${maxP()}. Press to change"), "fx") {
-            prefs.edit().putInt("race_max", if (maxP() == 2) 3 else 2).apply()
+            prefs.edit().putInt("race_max", if (maxP() >= 4) 2 else maxP() + 1).apply()
             screenMenu()
         }
         button(L.tr("दूरी: ${lenM()} मीटर. बदलने के लिए दबाएँ", "Distance: ${lenM()} metres. Press to change"), "fx") {
