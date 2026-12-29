@@ -18,18 +18,36 @@ import kotlin.random.Random
 class BusActivity : AppCompatActivity() {
 
     private class Stop(val hi: String, val en: String, val km: Float)
+    private class Route(val hi: String, val en: String, val stops: List<Stop>)
     private class Passenger(val name: String, var mood: Int, val fromStop: Int, var toStop: Int, val fare: Int)
     private class Obstacle(val km: Float, val lane: Int, val kind: String)
 
-    private val stops = listOf(
-        Stop("मुंबई", "Mumbai", 0f),
-        Stop("पुणे", "Pune", 150f),
-        Stop("नासिक", "Nashik", 360f),
-        Stop("इंदौर", "Indore", 860f),
-        Stop("जयपुर", "Jaipur", 1440f),
-        Stop("दिल्ली", "Delhi", 1720f)
+    // km between stops are game figures; only the Bangalore total (about 990 km, savaari.com) is sourced
+    private val routes = listOf(
+        Route("मुंबई से दिल्ली", "Mumbai to Delhi", listOf(
+            Stop("मुंबई", "Mumbai", 0f), Stop("पुणे", "Pune", 150f), Stop("नासिक", "Nashik", 360f),
+            Stop("इंदौर", "Indore", 860f), Stop("जयपुर", "Jaipur", 1440f), Stop("दिल्ली", "Delhi", 1720f))),
+        Route("मुंबई से जींद", "Mumbai to Jind", listOf(
+            Stop("मुंबई", "Mumbai", 0f), Stop("सूरत", "Surat", 280f), Stop("वडोदरा", "Vadodara", 420f),
+            Stop("उदयपुर", "Udaipur", 770f), Stop("जयपुर", "Jaipur", 1170f), Stop("रोहतक", "Rohtak", 1450f), Stop("जींद", "Jind", 1520f))),
+        Route("मुंबई से बेंगलुरु", "Mumbai to Bangalore", listOf(
+            Stop("मुंबई", "Mumbai", 0f), Stop("पुणे", "Pune", 150f), Stop("कोल्हापुर", "Kolhapur", 385f),
+            Stop("बेलगाम", "Belgaum", 495f), Stop("धारवाड़", "Dharwad", 575f), Stop("दावणगेरे", "Davanagere", 720f),
+            Stop("चित्रदुर्ग", "Chitradurga", 785f), Stop("तुमकूर", "Tumakuru", 920f), Stop("बेंगलुरु", "Bangalore", 990f)))
     )
-    private val names = listOf("रमेश", "सुनीता", "अहमद", "गुरप्रीत", "प्रिया", "जॉन", "फ़ातिमा", "मोहन", "रीता", "इमरान")
+    private var routeIdx = 0
+    private var stops = routes[0].stops
+
+    private fun chooseRoute() {
+        if (started && !finished) { say(L.tr("रूट सफ़र ख़त्म होने के बाद बदलें.", "Change the route after the trip.")); return }
+        routeIdx = (routeIdx + 1) % routes.size
+        val r = routes[routeIdx]
+        stops = r.stops
+        val km = stops.last().km.toInt()
+        val hours = km / 55
+        val via = stops.drop(1).joinToString(", ") { L.tr(it.hi, it.en) }
+        say(L.tr("रूट: ${r.hi}. $km किलोमीटर, सड़क से लगभग $hours घंटे. स्टॉप: $via.", "Route: ${r.en}. $km kilometres, about $hours hours by road. Stops: $via."))
+    }    private val names = listOf("रमेश", "सुनीता", "अहमद", "गुरप्रीत", "प्रिया", "जॉन", "फ़ातिमा", "मोहन", "रीता", "इमरान")
     private val namesEn = listOf("Ramesh", "Sunita", "Ahmed", "Gurpreet", "Priya", "John", "Fatima", "Mohan", "Rita", "Imran")
 
     private val handler = Handler(Looper.getMainLooper())
@@ -94,9 +112,10 @@ class BusActivity : AppCompatActivity() {
         scroll.addView(root)
         setContentView(scroll)
 
-        Ui.text(this, root, L.tr("लक्ज़री बस: मुंबई से दिल्ली", "Luxury bus: Mumbai to Delhi"), 24f, true)
+        Ui.text(this, root, L.tr("लक्ज़री बस", "Luxury bus"), 24f, true)
         status = Ui.text(this, root, L.tr("सफ़र शुरू करने के लिए नीचे का बटन दबाइए.", "Press the button below to start the trip."), 18f)
 
+        Ui.button(this, root, L.tr("रूट बदलें", "Change route")) { chooseRoute() }
         Ui.button(this, root, L.tr("सफ़र शुरू करें", "Start the trip")) { startTrip() }
         Ui.holdButton(this, root, L.tr("गैस बढ़ाएँ", "Accelerate")) {
             if (started && !finished && atStop >= 0 && !doorOpen) say(L.tr("पहले दरवाज़ा खोलिए.", "Open the door first."))
@@ -229,9 +248,10 @@ class BusActivity : AppCompatActivity() {
         braking = false; obsWarnKm = -1f
         atStop = -1; doorOpen = false; boardingTicks = 0; accidents = 0; moodSum = 0; moodCount = 0; quickStreak = 0; startTick = ticks
         boardPassengers(0)
+        val r = routes[routeIdx]
         say(L.tr(
-            "सफ़र शुरू. मुंबई के डिपो से निकलिए. गैस से गति बढ़ेगी, ब्रेक से धीमी. बाईं या दाईं लेन बदल सकते हैं. पहला स्टॉप पुणे है.",
-            "Trip started. Leave the Mumbai depot. Accelerate to speed up, brake to slow down. You can change lanes. The first stop is Pune."
+            "सफ़र शुरू, ${r.hi}. गैस से गति बढ़ेगी, ब्रेक से धीमी. स्टॉप पर दरवाज़ा खोलें और बंद करें. पहला स्टॉप ${stops[1].hi} है.",
+            "Trip started, ${r.en}. Accelerate to speed up, brake to slow down. Open and close the door at stops. The first stop is ${stops[1].en}."
         ))
     }
 
