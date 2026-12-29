@@ -190,7 +190,7 @@ object Synth {
                     buf[2 * i] = (v * l * 30000f).coerceIn(-32000f, 32000f).toInt().toShort()
                     buf[2 * i + 1] = (v * r * 30000f).coerceIn(-32000f, 32000f).toInt().toShort()
                 }
-                val tr = try { AudioTrack.Builder()
+                val tr = AudioTrack.Builder()
                     .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                     .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
                     .setBufferSizeInBytes(buf.size * 2).setTransferMode(AudioTrack.MODE_STATIC).build()
