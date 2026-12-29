@@ -72,7 +72,7 @@ class RaceActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
     private fun vehIndex(): Int = vehicles.indexOfFirst { it.id == prefs.getString("race_vehicle", "bike_nimble") }.let { if (it < 0) 0 else it }
     private fun veh(): Veh = vehicles[vehIndex()].let { if (it in allowedVehicles()) it else vehicles[0] }
-    private fun maxP(): Int = if (prefs.getInt("race_max", 2) == 3) 3 else 2
+    private fun maxP(): Int = prefs.getInt("race_max", 2).coerceIn(2, 4)
     private fun lenM(): Int = prefs.getInt("race_len", 1500).let { if (it in lengths) it else 1500 }
     private fun vehName(id: String): String = vehicles.firstOrNull { it.id == id }?.let { L.tr(it.hi, it.en) } ?: id
 
@@ -240,11 +240,11 @@ private fun say(text: String, flush: Boolean = true) {
             val list = allowedVehicles()
             val next = list[(list.indexOf(veh()) + 1) % list.size]
             prefs.edit().putString("race_vehicle", next.id).apply()
-            Sfx.play("eng_${next.id}", 0.6f)
+            if (next.id.startsWith("bike")) Synth.play("ping", 0f, 0.6f) else Sfx.play("eng_${next.id}", 0.6f)
             screenMenu()
         }
         button(L.tr("खिलाड़ी: ${maxP()}. बदलने के लिए दबाएँ", "Players: ${maxP()}. Press to change"), "fx") {
-            prefs.edit().putInt("race_max", if (maxP() == 2) 3 else 2).apply()
+            prefs.edit().putInt("race_max", if (maxP() >= 4) 2 else maxP() + 1).apply()
             screenMenu()
         }
         button(L.tr("दूरी: ${lenM()} मीटर. बदलने के लिए दबाएँ", "Distance: ${lenM()} metres. Press to change"), "fx") {
@@ -485,7 +485,7 @@ private fun say(text: String, flush: Boolean = true) {
             if (n <= lastSeq) continue
             if (e.optString("type") != "slap") { lastSeq = n; continue }
             lastSeq = n
-            Sfx.play("slap_sound", 1f)
+            fx("slap_sound", 1f)
             val who = e.optString("name")
             if (e.optBoolean("toYou")) { buzz(); say(L.tr("$who ने आपको थप्पड़ मारा!", "$who slapped you!"), false) }
             else say(L.tr("$who ने ${e.optString("toName")} को थप्पड़ मारा!", "$who slapped ${e.optString("toName")}!"), false)
@@ -514,8 +514,24 @@ private fun say(text: String, flush: Boolean = true) {
         engineVeh = ""
     }
 
+    /** Bikes: only code-generated sounds. Cars keep the recorded ones. */
+    private fun fx(name: String, vol: Float = 1f) {
+        if (!veh().id.contains("bike")) { Sfx.play(name, vol); return }
+        val s = when (name) {
+            "train_approach" -> "tick"
+            "train_horn" -> "horn"
+            "train_brake_clunk", "engine_sputter" -> "khatpat"
+            "train_penalty" -> "boom"
+            "heavy_bike_crash" -> "crash"
+            "slap_sound" -> "thud"
+            "win" -> "gem"
+            else -> "ding"
+        }
+        Synth.play(s, 0f, vol)
+    }
+
     private fun bikeFx(recorded: String, synth: String) {
-        if (engineVeh.contains("bike")) Synth.play(synth) else Sfx.play(recorded, 1f)
+        if (engineVeh.contains("bike")) Synth.play(synth) else fx(recorded, 1f)
     }
 
     override fun onPause() {
@@ -586,10 +602,10 @@ private fun say(text: String, flush: Boolean = true) {
         if (status == "countdown") {
             val sec = (j.optLong("countdown") / 1000L).toInt() + 1
             statusView?.text = L.tr("गिनती: $sec", "Countdown: $sec")
-            if (sec < lastCount && sec <= 5) { lastCount = sec; say("$sec", true); Sfx.play("train_approach", 0.7f) }
+            if (sec < lastCount && sec <= 5) { lastCount = sec; say("$sec", true); fx("train_approach", 0.7f) }
             return
         }
-        if (lastCount != 0 && status == "racing") { lastCount = 0; say(L.tr("चलो!", "Go!"), true); Sfx.play("train_horn", 0.7f) }
+        if (lastCount != 0 && status == "racing") { lastCount = 0; say(L.tr("चलो!", "Go!"), true); fx("train_horn", 0.7f) }
 
         // घटनाएँ: फिसलना, बूस्ट, फ़िनिश
         val ev = j.optJSONArray("events")
@@ -601,15 +617,15 @@ private fun say(text: String, flush: Boolean = true) {
             val mine = e.optString("who") == "you"
             val who = e.optString("name")
             when (e.optString("type")) {
-                "skid" -> { Sfx.play("train_brake_clunk", 0.8f); say(if (mine) L.tr("आप मोड़ पर फिसल गए! गति आधी रह गई.", "You skidded on the curve! Your speed was halved.") else L.tr("$who मोड़ पर फिसल गया!", "$who skidded on the curve!"), false) }
-                "boost" -> { Sfx.play("train_horn", 0.5f); say(if (mine) L.tr("बूस्ट चालू!", "Boost on!") else L.tr("$who ने बूस्ट लिया!", "$who used boost!"), false) }
+                "skid" -> { fx("train_brake_clunk", 0.8f); say(if (mine) L.tr("आप मोड़ पर फिसल गए! गति आधी रह गई.", "You skidded on the curve! Your speed was halved.") else L.tr("$who मोड़ पर फिसल गया!", "$who skidded on the curve!"), false) }
+                "boost" -> { fx("train_horn", 0.5f); say(if (mine) L.tr("बूस्ट चालू!", "Boost on!") else L.tr("$who ने बूस्ट लिया!", "$who used boost!"), false) }
                 "finish" -> say(if (mine) L.tr("आप पहले फ़िनिश पर पहुँचे!", "You reached the finish first!") else L.tr("$who पहले पहुँच गया.", "$who reached the finish first."), false)
                 "left" -> if (!mine) say(L.tr("$who रेस छोड़कर चला गया.", "$who left the race."), false)
-                "slap" -> { Sfx.play("slap_sound", 1f); if (e.optBoolean("toYou")) { buzz(); say(L.tr("$who ने आपको थप्पड़ मारा!", "$who slapped you!"), false) } else say(L.tr("$who ने ${e.optString("toName")} को थप्पड़ मारा!", "$who slapped ${e.optString("toName")}!"), false) }
+                "slap" -> { fx("slap_sound", 1f); if (e.optBoolean("toYou")) { buzz(); say(L.tr("$who ने आपको थप्पड़ मारा!", "$who slapped you!"), false) } else say(L.tr("$who ने ${e.optString("toName")} को थप्पड़ मारा!", "$who slapped ${e.optString("toName")}!"), false) }
                 "patch_used" -> if (e.optBoolean("toYou")) say(L.tr("चेतावनी! $who ने आप पर दुर्घटना पैच लगाया है.", "Warning! $who used an Accident Patch on you."), true) else if (!mine) say(L.tr("$who ने ${e.optString("toName")} पर दुर्घटना पैच लगाया.", "$who used an Accident Patch on ${e.optString("toName")}."), false)
                 "puncture" -> { Synth.play("pin", 0f, 1f); if (e.optBoolean("toYou")) { buzz(); say(L.tr("चेतावनी! $who ने आपकी बाइक पंचर कर दी. गति बहुत घट गई.", "Warning! $who punctured your bike. Your speed has dropped a lot."), true) } else if (!mine) say(L.tr("$who ने ${e.optString("toName")} की बाइक पंचर की.", "$who punctured ${e.optString("toName")}'s bike."), false) }
                 "accident" -> { bikeFx("heavy_bike_crash", "crash"); say(if (mine) L.tr("टक्कर! आपकी बाइक गिर गई. वर्कशॉप में मरम्मत कराइए.", "Crash! Your bike went down. Repair it at the workshop.") else L.tr("$who की बाइक टकराकर गिर गई.", "$who's bike crashed."), true) }
-                "bump" -> if (mine) { Sfx.play("train_brake_clunk", 0.5f); say(L.tr("स्पीड ब्रेकर!", "Speed breaker!"), false) }
+                "bump" -> if (mine) { fx("train_brake_clunk", 0.5f); say(L.tr("स्पीड ब्रेकर!", "Speed breaker!"), false) }
                 "fuel_low" -> if (mine) say(L.tr("ईंधन कम है.", "Fuel is low."), false)
                 "fuel_empty" -> if (mine) { bikeFx("engine_sputter", "khatpat"); say(L.tr("चेतावनी! ईंधन ख़त्म. टक्कर से बचने के लिए पंद्रह सेकंड में रेस से बाहर निकलिए!", "Warning! Out of fuel. Exit the race within fifteen seconds to avoid a collision!"), true) } else say(L.tr("$who का ईंधन ख़त्म हो गया.", "$who ran out of fuel."), false)
                 "crash" -> { bikeFx("heavy_bike_crash", "crash"); val pt = e.optJSONArray("parts"); val ps = if (pt == null) "" else (0 until pt.length()).joinToString(", ") { pt.getString(it) }
@@ -621,7 +637,7 @@ private fun say(text: String, flush: Boolean = true) {
         for ((idx, c) in curves.withIndex()) {
             val d = c - pos
             if (d in 0.0..150.0 && told.add("c${idx}a")) say(L.tr("आगे मोड़, डेढ़ सौ मीटर. गति कम कीजिए.", "Curve ahead, 150 metres. Slow down."), true)
-            if (d in 0.0..60.0 && told.add("c${idx}b")) { Sfx.play("train_penalty", 0.8f); say(L.tr("मोड़! ब्रेक!", "Curve! Brake!"), true) }
+            if (d in 0.0..60.0 && told.add("c${idx}b")) { fx("train_penalty", 0.8f); say(L.tr("मोड़! ब्रेक!", "Curve! Brake!"), true) }
         }
 
         // स्थान और आगे-पीछे, हर 7 सेकंड में
@@ -644,7 +660,7 @@ private fun say(text: String, flush: Boolean = true) {
         val evac = you.optInt("evacLeft")
         if (you.optBoolean("stalled") && !you.optBoolean("crashed") && evac in 1..14 && evac != lastEvac) {
             lastEvac = evac
-            Sfx.play("train_approach", 0.7f)
+            fx("train_approach", 0.7f)
             if (evac == 10 || evac == 5) say(L.tr("$evac सेकंड बाक़ी. रेस से बाहर निकलिए!", "$evac seconds left. Exit the race!"), true)
         }
 
@@ -653,14 +669,19 @@ private fun say(text: String, flush: Boolean = true) {
             handler.removeCallbacksAndMessages(null)
             stopEngine()
             val won = j.optString("winner") == "you"
-            Sfx.play(if (won) "win" else "train_penalty", 0.9f)
+            fx(if (won) "win" else "train_penalty", 0.9f)
             val res = j.optJSONArray("results")
             val sb = StringBuilder()
             if (res != null) for (i in 0 until res.length()) {
                 val o = res.getJSONObject(i)
                 val tm = if (o.optBoolean("finished")) L.tr("${o.optDouble("time")} सेकंड", "${o.optDouble("time")} seconds") else L.tr("पूरी नहीं की", "did not finish")
-                sb.append("${i + 1}. ${o.optString("name")}: $tm\n")
+                val place = listOf(L.tr("पहला", "1st"), L.tr("दूसरा", "2nd"), L.tr("तीसरा", "3rd"), L.tr("चौथा", "4th")).getOrElse(i) { "${i + 1}" }
+                val w = o.optInt("streak")
+                val row = if (w >= 2) L.tr(", लगातार $w जीत", ", $w wins in a row") else ""
+                sb.append("$place: ${o.optString("name")}, $tm$row\n")
             }
+            val bonus = j.optInt("bonus")
+            if (bonus > 0) sb.append(L.tr("लगातार जीत का बोनस $bonus रुपये.\n", "Winning streak bonus: $bonus rupees.\n"))
             val txt = (if (won) L.tr("बधाई हो, आप जीत गए!", "Congratulations, you won!") else L.tr("इस बार ${j.optString("winnerName")} जीता. अगली बार!", "${j.optString("winnerName")} won this time. Better luck next time!")) + "\n" + sb.toString()
             say(txt.replace("\n", ". "), true)
             content.removeAllViews()

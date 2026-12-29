@@ -39,14 +39,33 @@ function newCode(rooms) {
 }
 
 class Race {
-  constructor(now = Date.now) { this.now = now; this.rooms = new Map(); this.byUser = new Map(); }
+  constructor(now = Date.now) { this.now = now; this.rooms = new Map(); this.byUser = new Map(); this.streaks = new Map(); }
+
+  // consecutive wins while the server runs; counted once per finished room
+  _settle(room) {
+    if (room.settled || room.status !== 'done' || room.players.length < 2) return;
+    room.settled = true;
+    for (const p of room.players) {
+      const n = p.id === room.winner ? (this.streaks.get(p.id) || 0) + 1 : 0;
+      this.streaks.set(p.id, n); p.streak = n;
+    }
+    const w = room.players.find((p) => p.id === room.winner);
+    room.bonus = w && w.streak >= 2 ? Math.min(50, 10 * (w.streak - 1)) : 0;
+  }
+
+  takeBonus(userId) {
+    const room = this._room(userId);
+    if (!room || !room.settled || room.winner !== userId || room.bonusPaid) return 0;
+    room.bonusPaid = true;
+    return room.bonus;
+  }
 
   create(user, opts = {}) {
     this.leave(user.id);
     const code = newCode(this.rooms);
     if (!code) return { error: 'try_again' };
     const length = LENGTHS.includes(Number(opts.length)) ? Number(opts.length) : 1500;
-    const max = Number(opts.max) === 3 ? 3 : 2;
+    const max = [2, 3, 4].includes(Number(opts.max)) ? Number(opts.max) : 2;
     const room = { code, status: 'waiting', createdAt: this.now(), startAt: 0, last: 0, host: user.id, max, length,
       players: [this._player(user, opts.vehicle, opts.fuel)], winner: null, firstFinishAt: 0, seq: 0, events: [] };
     this.rooms.set(code, room); this.byUser.set(user.id, code);
@@ -197,6 +216,7 @@ class Race {
     const me = room.players.find((x) => x.id === userId);
     const others = room.players.filter((x) => x.id !== userId && !x.left);
     const view = (p) => ({ name: p.name, vehicle: p.vehicle, pos: Math.round(p.pos * 10) / 10, kmh: Math.round(p.v * 3.6), finished: p.finished, time: p.time });
+    this._settle(room);
     const order = room.players.slice().sort((a, b) => (b.finished - a.finished) || (a.finished ? a.time - b.time : b.pos - a.pos));
     const rank = order.findIndex((p) => p.id === userId) + 1;
     const winnerP = room.players.find((p) => p.id === room.winner);
@@ -210,7 +230,8 @@ class Race {
       rank, others: others.map(view), opp: others[0] ? view(others[0]) : null,
       winner: room.winner ? (room.winner === userId ? 'you' : 'opp') : null,
       winnerName: winnerP ? winnerP.name : '',
-      results: room.status === 'done' ? order.map((p) => ({ name: p.name, finished: p.finished, time: p.time, you: p.id === userId })) : [],
+      bonus: room.winner === userId ? (room.bonus || 0) : 0,
+      results: room.status === 'done' ? order.map((p) => ({ name: p.name, streak: p.streak || 0, finished: p.finished, time: p.time, you: p.id === userId })) : [],
       seq: room.seq,
       events: room.events.slice(-12).map((e) => ({ n: e.n, type: e.type, who: e.who === userId ? 'you' : 'opp', name: nameOf(e.who), toYou: e.to === userId, toName: e.to ? nameOf(e.to) : '', parts: e.parts || [] })),
     };

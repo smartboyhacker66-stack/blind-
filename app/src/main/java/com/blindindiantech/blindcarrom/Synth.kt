@@ -198,7 +198,7 @@ object Synth {
                 tr.play()
                 Thread.sleep(len * 1000L / RATE + 80)
                 tr.release()
-            } catch (e: Exception) { }
+            } catch (e: Exception) { android.util.Log.e("Synth", "play failed", e) }
         }.start()
     }
 
@@ -222,12 +222,12 @@ class DriveAudio {
         thread = Thread {
             val chunk = 1024
             val minBuf = AudioTrack.getMinBufferSize(Synth.RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
-            val tr = AudioTrack.Builder()
+            val tr = try { AudioTrack.Builder()
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                 .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(Synth.RATE).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
-                .setBufferSizeInBytes(maxOf(minBuf, chunk * 8)).setTransferMode(AudioTrack.MODE_STREAM).build()
+                .setBufferSizeInBytes(maxOf(minBuf, chunk * 8)).setTransferMode(AudioTrack.MODE_STREAM).build().also { it.play() }
+            } catch (e: Exception) { android.util.Log.e("DriveAudio", "AudioTrack failed", e); on = false; return@Thread }
             track = tr
-            tr.play()
             var ph1 = 0.0; var ph2 = 0.0; var lpL = 0f; var lpR = 0f; var rumble = 0.0
             val r = Random(3)
             val buf = ShortArray(chunk * 2)
@@ -250,9 +250,9 @@ class DriveAudio {
                     buf[2 * i] = ((eng * 0.8 + tl * 0.45) * 24000 * ev).toInt().coerceIn(-32000, 32000).toShort()
                     buf[2 * i + 1] = ((eng * 0.8 + tr2 * 0.45) * 24000 * ev).toInt().coerceIn(-32000, 32000).toShort()
                 }
-                try { tr.write(buf, 0, buf.size) } catch (e: Exception) { break }
+                try { tr.write(buf, 0, buf.size) } catch (e: Exception) { android.util.Log.e("DriveAudio", "write failed", e); break }
             }
-            try { tr.stop(); tr.release() } catch (e: Exception) { }
+            try { tr.stop(); tr.release() } catch (e: Exception) { android.util.Log.e("Synth", "play failed", e) }
         }.also { it.start() }
     }
 
