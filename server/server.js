@@ -90,7 +90,9 @@ function createApp(store, hub, opts = {}) {
     return { vehicle, fuel, damaged: dm && dm.length ? dm : null };
   }
   async function raceAfter(uid) {
-    const bill = race.bill(uid);
+    const bonus = race.takeBonus(uid);
+  if (bonus) await store.adjustBalance(uid, bonus);
+  const bill = race.bill(uid);
     if (bill) {
       const rec = await store.getUser(uid); const f = { ...((rec && rec.fuel) || {}) };
       const kind = bill.vehicle === VIP_ID ? 'heavy' : 'standard';

@@ -675,8 +675,13 @@ private fun say(text: String, flush: Boolean = true) {
             if (res != null) for (i in 0 until res.length()) {
                 val o = res.getJSONObject(i)
                 val tm = if (o.optBoolean("finished")) L.tr("${o.optDouble("time")} सेकंड", "${o.optDouble("time")} seconds") else L.tr("पूरी नहीं की", "did not finish")
-                sb.append("${i + 1}. ${o.optString("name")}: $tm\n")
+                val place = listOf(L.tr("पहला", "1st"), L.tr("दूसरा", "2nd"), L.tr("तीसरा", "3rd"), L.tr("चौथा", "4th")).getOrElse(i) { "${i + 1}" }
+                val w = o.optInt("streak")
+                val row = if (w >= 2) L.tr(", लगातार $w जीत", ", $w wins in a row") else ""
+                sb.append("$place: ${o.optString("name")}, $tm$row\n")
             }
+            val bonus = j.optInt("bonus")
+            if (bonus > 0) sb.append(L.tr("लगातार जीत का बोनस $bonus रुपये.\n", "Winning streak bonus: $bonus rupees.\n"))
             val txt = (if (won) L.tr("बधाई हो, आप जीत गए!", "Congratulations, you won!") else L.tr("इस बार ${j.optString("winnerName")} जीता. अगली बार!", "${j.optString("winnerName")} won this time. Better luck next time!")) + "\n" + sb.toString()
             say(txt.replace("\n", ". "), true)
             content.removeAllViews()
