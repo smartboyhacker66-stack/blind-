@@ -6,14 +6,14 @@ plugins {
 
 android {
     namespace 'com.blindindiantech.blindcarrom'
-    compileSdk 36
+    compileSdk 37
 
     defaultConfig {
         applicationId "com.blindindiantech.blindcarrom"
         minSdk 24
-        targetSdk 36
-        versionCode 246
-        versionName "4.0.0"
+        targetSdk 37
+        versionCode 247
+        versionName "4.0.1"
     }
 
     // Play Store के लिए हस्ताक्षर: चाबी GitHub Secrets से आती है (KEYSTORE_FILE, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD).
