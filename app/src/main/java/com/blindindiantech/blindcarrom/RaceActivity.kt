@@ -240,7 +240,7 @@ private fun say(text: String, flush: Boolean = true) {
             val list = allowedVehicles()
             val next = list[(list.indexOf(veh()) + 1) % list.size]
             prefs.edit().putString("race_vehicle", next.id).apply()
-            Sfx.play("eng_${next.id}", 0.6f)
+            if (next.id.startsWith("bike")) Synth.play("ping", 0f, 0.6f) else Sfx.play("eng_${next.id}", 0.6f)
             screenMenu()
         }
         button(L.tr("खिलाड़ी: ${maxP()}. बदलने के लिए दबाएँ", "Players: ${maxP()}. Press to change"), "fx") {
