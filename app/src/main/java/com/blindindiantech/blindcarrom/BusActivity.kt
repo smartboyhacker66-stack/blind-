@@ -77,6 +77,10 @@ class BusActivity : AppCompatActivity() {
     private var startTick = 0L
     private var moodSum = 0
     private var moodCount = 0
+    private var rainTicks = 0
+    private var nextRainTick = 0L
+    private var nextChatTick = 0L
+    private var nextTrafficTick = 0L
     private var stopCue = 0             // अगली दूरी-सूचना (CUES_KM का index)
     private var stopShortTold = false
     private var policeCue = 0
@@ -214,7 +218,7 @@ class BusActivity : AppCompatActivity() {
 
     private fun warnObstacles() {
         if (turnDir != 0 || stopCountdownFor >= 0) return
-        val ob = obstacles.firstOrNull { it.kind != "police" && it.km > km && it.km - km <= 40f && it.km > obsWarnKm } ?: return
+        val ob = obstacles.firstOrNull { !isHalt(it.kind) && it.km > km && it.km - km <= 40f && it.km > obsWarnKm } ?: return
         obsWarnKm = ob.km
         val what = when (ob.kind) {
             "pothole" -> L.tr("गड्ढा", "Pothole")
@@ -247,6 +251,7 @@ class BusActivity : AppCompatActivity() {
         turnDir = 0
         braking = false; obsWarnKm = -1f
         atStop = -1; doorOpen = false; boardingTicks = 0; accidents = 0; moodSum = 0; moodCount = 0; quickStreak = 0; startTick = ticks
+        rainTicks = 0; nextRainTick = ticks + 400; nextChatTick = ticks + 120; nextTrafficTick = ticks + 30
         boardPassengers(0)
         val r = routes[routeIdx]
         say(L.tr(
@@ -315,6 +320,7 @@ class BusActivity : AppCompatActivity() {
         spawnObstacles()
         checkStop()
         doorTick()
+        ambience()
         if (finished) return
 
         // यात्रियों का मूड धीरे-धीरे बदलता है
@@ -325,7 +331,7 @@ class BusActivity : AppCompatActivity() {
         }
         if (turnDir == 0 && atStop < 0 && km >= nextTurnKm && nextTurnKm < stops.last().km - 80f && stopCountdownFor < 0 &&
             (nextStop >= stops.size || stops[nextStop].km - km > 60f) &&
-            obstacles.none { it.kind == "police" && it.km - km < 80f }) {
+            obstacles.none { isHalt(it.kind) && it.km - km < 80f }) {
             turnDir = if (Random.nextBoolean()) 1 else -1
             turnDeadlineTicks = if (turnDir == 1) 40 else 44
             say(if (turnDir == 1) L.tr("दाएँ मोड़ आ रहा है. 10 सेकंड में दाईं लेन दबाएँ.", "Right turn ahead. Press the right lane within 10 seconds.")
@@ -353,25 +359,29 @@ class BusActivity : AppCompatActivity() {
         }
     }
 
-    /** पुलिस चेकपोस्ट: पहले से सूचना, पास में पूरी तरह रुकें तो सही, निकल गए तो चालान. */
+    private fun isHalt(kind: String) = kind == "police" || kind == "toll"
+
+    /** पुलिस चेकपोस्ट और टोल नाका: पहले से सूचना, पास में पूरी तरह रुकें. */
     private fun checkPolice() {
-        val ob = obstacles.firstOrNull { it.kind == "police" } ?: return
+        val ob = obstacles.firstOrNull { isHalt(it.kind) } ?: return
         if (policeWarnKm != ob.km) { policeWarnKm = ob.km; policeCue = 0; policeShortTold = false }
+        val toll = ob.kind == "toll"
+        val name = if (toll) L.tr("टोल नाका", "Toll booth") else L.tr("पुलिस चेकपोस्ट", "Police checkpoint")
         val d = ob.km - km
         val stopped = speed < 5f
         if (stopped && d <= POLICE_ZONE_KM) {
             obstacles.remove(ob)
-            score += 20
             speed = 0f; throttle = 0; policeHoldTicks = 12
-            Sfx.play("bus_police_whistle", 0.5f)
-            say(L.tr("पुलिस चेकपोस्ट पर सही रुके. जाँच पूरी, 20 अंक मिले. 3 सेकंड रुकिए.", "You stopped correctly at the police checkpoint. Check complete, 20 points. Wait 3 seconds."))
+            if (toll) { score -= 50; Sfx.play("bus_coin", 0.8f) } else { score += 20; Sfx.play("bus_police_whistle", 0.5f) }
+            say(if (toll) L.tr("टोल के 50 रुपये दिए. 3 सेकंड रुकिए.", "You paid the 50 rupee toll. Wait 3 seconds.")
+                else L.tr("पुलिस जाँच पूरी, 20 अंक मिले. 3 सेकंड रुकिए.", "Police check complete, 20 points. Wait 3 seconds."))
             return
         }
         if (d <= 0f) {
             obstacles.remove(ob)
             score -= 100
-            Sfx.play("bus_police_whistle", 0.8f)
-            say(L.tr("आप पुलिस चेकपोस्ट पर नहीं रुके. 100 रुपये का चालान कटा.", "You did not stop at the police checkpoint. You were fined 100 rupees."))
+            Sfx.play("bus_police_whistle", 0.8f); buzz()
+            say(L.tr("आप $name पर नहीं रुके. 100 रुपये जुर्माना.", "You did not stop at the $name. You were fined 100 rupees."))
             return
         }
         if (policeCue < CUES_KM.size && d <= CUES_KM[policeCue]) {
@@ -379,17 +389,48 @@ class BusActivity : AppCompatActivity() {
             while (k + 1 < CUES_KM.size && d <= CUES_KM[k + 1]) k++
             policeCue = k + 1
             val dist = CUES_KM[k].toInt()
-            say(if (dist > 20) L.tr("पुलिस चेकपोस्ट $dist किलोमीटर आगे. रुकने की तैयारी करें.", "Police checkpoint $dist kilometres ahead. Get ready to stop.")
-                else L.tr("पुलिस चेकपोस्ट पास है. अभी ब्रेक लगाकर पूरी तरह रुकें.", "Police checkpoint is close. Brake now and stop completely."))
+            say(if (dist > 20) L.tr("$name $dist किलोमीटर आगे. रुकने की तैयारी करें.", "$name $dist kilometres ahead. Get ready to stop.")
+                else L.tr("$name पास है. अभी ब्रेक लगाइए.", "$name is close. Brake now."))
         }
         approachBeep(d)
         if (speed >= 5f) policeShortTold = false
         if (stopped && throttle == 0 && policeHoldTicks == 0 && d <= CUES_KM[0] && !policeShortTold) {
             policeShortTold = true
-            say(L.tr("चेकपोस्ट से पहले रुक गए हैं. थोड़ा आगे बढ़ाइए.", "You stopped short of the checkpoint. Move forward a little."), false)
+            say(L.tr("$name से पहले रुक गए हैं. थोड़ा आगे बढ़ाइए.", "You stopped short of the $name. Move forward a little."), false)
         }
     }
 
+    /** सड़क का माहौल: ट्रैफ़िक, बारिश और यात्रियों की बातें. */
+    private fun ambience() {
+        if (rainTicks > 0) {
+            rainTicks--
+            if (rainTicks % 12 == 0) Sfx.play("bus_rain", 0.35f)
+            if (speed > 80f && rainTicks % 40 == 0) {
+                passengers.forEach { it.mood = (it.mood - 3).coerceAtLeast(0) }
+                say(L.tr("बारिश में बहुत तेज़ है. धीमे चलिए.", "Too fast in the rain. Slow down."), false)
+            }
+            if (rainTicks == 0) say(L.tr("बारिश रुक गई.", "The rain has stopped."), false)
+        } else if (ticks >= nextRainTick && speed > 10f) {
+            rainTicks = 160; nextRainTick = ticks + 600 + Random.nextInt(300)
+            say(L.tr("बारिश शुरू हो गई. 80 से कम गति रखें.", "It has started raining. Keep below 80."), false)
+        }
+        if (speed <= 10f) return
+        if (ticks >= nextTrafficTick) {
+            nextTrafficTick = ticks + 40 + Random.nextInt(50)
+            val s = listOf("traffic_car_pass", "traffic_horn_short", "traffic_car_approach", "traffic_horn_double").random()
+            val left = Random.nextBoolean()
+            Sfx.playLR(s, if (left) 0.8f else 0.15f, if (left) 0.15f else 0.8f, 1f)
+        }
+        if (ticks >= nextChatTick && turnDir == 0 && stopCountdownFor < 0 && passengers.isNotEmpty()) {
+            nextChatTick = ticks + 120 + Random.nextInt(120)
+            say(listOf(
+                L.tr("यात्री: भैया, चाय कहाँ मिलेगी?", "Passenger: where can we get tea?"),
+                L.tr("यात्री: गाड़ी बढ़िया चला रहे हो.", "Passenger: you drive nicely."),
+                L.tr("यात्री: अगला स्टॉप कब आएगा?", "Passenger: when is the next stop?"),
+                L.tr("यात्री: गाना लगा दो ज़रा.", "Passenger: play some music, please.")
+            ).random(), false)
+        }
+    }
     /** अगला स्टॉप: दूरी की सूचनाएँ, फिर 10 सेकंड का countdown. */
     private fun checkStop() {
         if (finished || nextStop >= stops.size) return
@@ -411,7 +452,7 @@ class BusActivity : AppCompatActivity() {
             approachBeep(d)
         if (speed >= 5f) stopShortTold = false
         if (stopped && throttle == 0 && policeHoldTicks == 0 && !stopShortTold &&
-            obstacles.none { it.kind == "police" && it.km - km <= CUES_KM[0] }) {
+            obstacles.none { isHalt(it.kind) && it.km - km <= CUES_KM[0] }) {
             stopShortTold = true
             val left = kotlin.math.ceil(d).toInt()
             say(L.tr("आप पहले ही रुक गए हैं. ${stop.hi} स्टॉप अभी $left किलोमीटर आगे है. गैस बढ़ाइए.", "You stopped early. ${stop.en} stop is still $left kilometres ahead. Press accelerate."), false)
@@ -461,8 +502,8 @@ class BusActivity : AppCompatActivity() {
 
     private fun spawnObstacles() {
         while (km + 300f >= nextObstacleKm && nextObstacleKm < stops.last().km - 50f) {
-            var kind = listOf("pothole", "breaker", "cattle", "police")[Random.nextInt(4)]
-            if (kind == "police" && stops.any { abs(it.km - nextObstacleKm) < 90f }) kind = "breaker"
+            var kind = listOf("pothole", "breaker", "cattle", "police", "toll")[Random.nextInt(5)]
+            if ((kind == "police" || kind == "toll") && stops.any { abs(it.km - nextObstacleKm) < 90f }) kind = "breaker"
             obstacles.add(Obstacle(nextObstacleKm, Random.nextInt(0, 3), kind))
             nextObstacleKm += 60f + Random.nextInt(0, 80)
         }
@@ -473,7 +514,7 @@ class BusActivity : AppCompatActivity() {
         val it = obstacles.iterator()
         while (it.hasNext()) {
             val ob = it.next()
-            if (ob.kind == "police" || km < ob.km) continue
+            if (isHalt(ob.kind) || km < ob.km) continue
             it.remove()
             val sameLane = ob.lane == lane
             when (ob.kind) {
@@ -501,7 +542,7 @@ class BusActivity : AppCompatActivity() {
                 } else {
                     say(L.tr("सड़क पर गाय दिखी और आप बच गए.", "A cow was on the road and you avoided it."), false)
                 }
-                "police" -> Unit // checkPolice() में संभाला जाता है
+                "police", "toll" -> Unit // checkPolice() में संभाला जाता है
             }
         }
     }
