@@ -51,6 +51,9 @@ class BusActivity : AppCompatActivity() {
     private var fogTicks = 0           // कोहरे के बचे ticks
     private var arrivalAsked = false   // कोई यात्री "कब आएगा?" पूछ रहा है और जवाब बाकी है
     private var arrivalAskTick = 0L
+    private var nightDrive = false     // रात का सफ़र
+    private var fuelUsed = 0f          // कुल खर्च हुआ डीज़ल (माइलेज के लिए)
+    private fun roughRoad() = (km / 60f).toInt() % 2 == 0   // सड़क की सतह: कभी खुरदरी, कभी चिकनी
     private var stops = routes[0].stops
 
     private fun chooseRoute() {
@@ -281,7 +284,8 @@ class BusActivity : AppCompatActivity() {
         score -= 80; policeHoldTicks = 12
         passengers.forEach { it.mood = (it.mood + 10).coerceAtMost(100) }
         Sfx.play("bus_coin", 0.6f)
-        say(L.tr("ढाबे पर खाना खाया. 80 रुपये लगे, यात्री खुश. 3 सेकंड रुकिए.", "You ate at the dhaba. 80 rupees spent, passengers happy. Wait 3 seconds."))
+        val rate = Random.nextInt(1, 6); score += rate * 10
+        say(L.tr("ढाबे का खाना: $rate/5. 80 रुपये लगे. 3 सेकंड रुकिए.", "Dhaba food rating: $rate out of 5. 80 rupees spent. Wait 3 seconds."))
     }
 
     /** "कब आएगा" का जवाब: यात्रियों का मूड बदलता है. */
@@ -351,7 +355,7 @@ class BusActivity : AppCompatActivity() {
         if (busLoop != 0) { Sfx.stop(busLoop); busLoop = 0 }
         stopCue = 0; stopShortTold = true; policeCue = 0; policeShortTold = false; policeWarnKm = -1f; policeHoldTicks = 0
         stopCountdownFor = -1; stopCountdownTicks = 0; hardBrakeThisTick = false
-        started = true; engineOn = true; engineWarmTicks = 0
+        started = true; engineOn = true; engineWarmTicks = 0; fuelUsed = 0f; nightDrive = false
         Sfx.play("bus_engine_start", 1f); busLoop = Sfx.playLoopRate("bus_engine_loop", 0f, 0.8f)
         finished = false
         km = 0f
@@ -420,6 +424,33 @@ class BusActivity : AppCompatActivity() {
             say(L.tr("$a और $b भिड़ गए! थप्पड़, फिर गिरने की आवाज़. बस में हंगामा, मूड गिरा.", "$a and $b are fighting! A slap, then a fall. The bus is in an uproar, mood dropped."), false)
         }
 
+        // इंजन खराब: चलते समय कभी-कभी, इंजन दोबारा चालू करना पड़ता है
+        if (engineOn && speed > 40f && ticks % 700L == 0L && Random.nextInt(0, 10) == 0) {
+            engineOn = false; engineWarmTicks = 0; throttle = 0; braking = true; score -= 40
+            if (busLoop != 0) { Sfx.stop(busLoop); busLoop = 0 }
+            passengers.forEach { it.mood = (it.mood - 8).coerceAtLeast(0) }
+            Sfx.play("accident_crash", 0.5f)
+            say(L.tr("इंजन खराब हो गया! बस धीमी हो रही है. इंजन चालू कीजिए दबाकर.", "The engine has failed! The bus is slowing. Press engine on."), false)
+        }
+        // टिकट चेकर: कभी-कभी चढ़ता है, नाराज़ यात्री हों तो जुर्माना
+        if (speed > 10f && ticks % 900L == 0L && passengers.isNotEmpty() && Random.nextInt(0, 4) == 0) {
+            val angry = passengers.count { it.mood < 40 }
+            score += if (angry > 0) -50 * angry else 30
+            say(if (angry > 0) L.tr("टिकट चेकर: $angry यात्री नाराज़ हैं, जुर्माना.", "Ticket checker: $angry passengers are upset, fine.")
+                else L.tr("टिकट चेकर: सबके टिकट सही, 30 रुपये इनाम.", "Ticket checker: all tickets fine, 30 rupees bonus."), false)
+        }
+        // सड़क की सतह की आवाज़: खुरदरी सड़क पर ज़्यादा, चिकनी पर कम
+        if (speed > 30f && ticks % 12L == 0L) {
+            val rough = roughRoad()
+            Sfx.playRate("bus_rain", if (rough) 0.14f else 0.05f, if (rough) 0.8f else 1.3f)
+        }
+        // दिन-रात: हर कुछ देर में रात या सुबह बदलती है
+        if (ticks > 0L && ticks % 1500L == 0L) {
+            nightDrive = !nightDrive
+            say(if (nightDrive) L.tr("रात हो गई. धीमे और सावधानी से चलाइए.", "Night has come. Drive slowly and carefully.") else L.tr("सुबह हो गई.", "Morning has come."), false)
+        }
+        if (nightDrive && speed > 80f && ticks % 40L == 0L) passengers.forEach { it.mood = (it.mood - 1).coerceAtLeast(0) }
+
         // टायर पंक्चर: चलते समय कभी-कभी, पहिया बदलने में समय और पैसा लगता है
         if (speed > 40f && ticks % 500L == 0L && Random.nextInt(0, 8) == 0) {
             speed = 0f; throttle = 0; policeHoldTicks = 24; score -= 60
@@ -478,7 +509,7 @@ class BusActivity : AppCompatActivity() {
         // दूरी और डीज़ल
         val stepKm = speed / 3600f * DT * SCALE
         km += stepKm
-        fuel -= stepKm * 0.08f
+        fuel -= stepKm * 0.08f; fuelUsed += stepKm * 0.08f
         if (fuel <= 0f) {
             fuel = 0f
             speed = 0f
@@ -792,7 +823,11 @@ class BusActivity : AppCompatActivity() {
         if (!doorOpen) { say(L.tr("दरवाज़ा पहले से बंद है.", "The door is already closed.")); return }
         if (boardingTicks > 0) { say(L.tr("रुकिए, यात्री चढ़ रहे हैं.", "Wait, passengers are boarding.")); return }
         doorOpen = false; atStop = -1; leaveWarned = false
-        if (Random.nextInt(0, 3) == 0) pendingOutside = 2   // कुछ यात्री दरवाज़े के बाहर रह सकते हैं
+        if (Random.nextInt(0, 3) == 0) {
+            pendingOutside = 2   // कुछ यात्री दरवाज़े के बाहर रह सकते हैं
+            // कभी-कभी दरवाज़ा बंद होते समय सीढ़ी से गिर जाते हैं: head office शिकायत
+            if (Random.nextInt(0, 2) == 0) headOfficeComplaint(L.tr("दरवाज़ा बंद होते समय यात्री सीढ़ी से गिरे", "a passenger fell from the steps as the door closed"))
+        }
         Sfx.play("bus_door_close", 1f); buzz()
         say(L.tr("दरवाज़ा बंद. अब गैस बढ़ाएँ.", "Door closed. Now accelerate."))
     }
@@ -831,7 +866,9 @@ class BusActivity : AppCompatActivity() {
         val seconds = (ticks - startTick) / 4
         val onTime = seconds <= (stops.last().km / 2f + stops.size * 30).toLong()
         val sat = if (moodCount > 0) moodSum / moodCount else 70
-        val bonus = (if (onTime) 200 else 0) + sat * 2 + (if (accidents == 0) 200 else 0)
+        // माइलेज बोनस: कितने किलोमीटर प्रति लीटर चले
+        val mileageBonus = (km / maxOf(fuelUsed, 1f) * 10f).toInt()
+        val bonus = (if (onTime) 200 else 0) + sat * 2 + (if (accidents == 0) 200 else 0) + mileageBonus
         score += bonus
         val stars = 1 + (if (onTime) 1 else 0) + (if (sat >= 70 && accidents == 0) 1 else 0)
         val prefs = getSharedPreferences("bus", MODE_PRIVATE)
