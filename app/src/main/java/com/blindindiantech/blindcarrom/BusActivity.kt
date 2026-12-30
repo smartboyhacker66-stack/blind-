@@ -89,6 +89,8 @@ class BusActivity : AppCompatActivity() {
     private var policeHoldTicks = 0
     private var lastBeepTick = 0L
     private var seats = 20
+    private var engineOn = true        // इंजन कभी भी चालू/बंद हो सकता है
+    private var engineWarmTicks = 0    // इंजन चालू होने में लगने वाले ticks (लगभग 3 सेकंड)
 
     private val passengers = ArrayList<Passenger>()
     private val obstacles = ArrayList<Obstacle>()
@@ -124,6 +126,8 @@ class BusActivity : AppCompatActivity() {
         Ui.holdButton(this, root, L.tr("गैस बढ़ाएँ", "Accelerate")) {
             if (started && !finished && atStop >= 0 && !doorOpen) say(L.tr("पहले दरवाज़ा खोलिए.", "Open the door first."))
             else if (started && !finished && boardingTicks > 0) say(L.tr("रुकिए, यात्री चढ़ रहे हैं.", "Wait, passengers are boarding."))
+            else if (started && !finished && !engineOn) say(L.tr("इंजन बंद है. पहले इंजन चालू कीजिए.", "Engine is off. Start the engine first."))
+            else if (started && !finished && engineWarmTicks > 0) say(L.tr("इंजन चालू हो रहा है.", "Engine is starting."))
             else if (started && !finished) { braking = false; throttle = (throttle + 20).coerceAtMost(100) }
             else say(L.tr("पहले सफ़र शुरू करें दबाइए.", "Press Start the trip first."))
         }
@@ -138,6 +142,7 @@ class BusActivity : AppCompatActivity() {
         Ui.holdButton(this, root, L.tr("दाईं लेन", "Right lane"), null, 400L) {
             if (started && !finished) { lane = (lane + 1).coerceAtMost(2); pressTurn(1); sayLane() }
         }
+        Ui.button(this, root, L.tr("इंजन चालू / बंद", "Engine on / off")) { toggleEngine() }
         Ui.button(this, root, L.tr("दरवाज़ा खोलें", "Open door")) { openDoor() }.apply { textSize = 26f; minHeight = 220 }
         Ui.button(this, root, L.tr("दरवाज़ा बंद करें", "Close door")) { closeDoor() }.apply { textSize = 26f; minHeight = 220 }
         Ui.button(this, root, L.tr("हॉर्न बजाएँ", "Honk")) { Sfx.play("bus_horn", 1f) }
@@ -149,7 +154,7 @@ class BusActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (started && !finished && busLoop == 0) busLoop = Sfx.playLoopRate("bus_engine_loop", 0f, 0.8f)
+        if (started && !finished && engineOn && busLoop == 0) busLoop = Sfx.playLoopRate("bus_engine_loop", 0f, 0.8f)
         if (!running) {
             running = true
             handler.post(loop)
@@ -229,12 +234,28 @@ class BusActivity : AppCompatActivity() {
         say(L.tr("आगे $where में $what. लेन बदलें या ब्रेक लगाएँ.", "$what ahead in the $where. Change lane or brake."), false)
     }
 
+    /** इंजन बटन: बंद करने पर बस धीरे रुकती है; चालू करने में लगभग 3 सेकंड लगते हैं. */
+    private fun toggleEngine() {
+        if (!started || finished) { say(L.tr("पहले सफ़र शुरू करें.", "Start the trip first.")); return }
+        if (engineOn) {
+            engineOn = false; engineWarmTicks = 0; throttle = 0
+            if (speed > 5f) braking = true
+            if (busLoop != 0) { Sfx.stop(busLoop); busLoop = 0 }
+            say(L.tr("इंजन बंद.", "Engine off."))
+        } else if (engineWarmTicks == 0) {
+            engineWarmTicks = 12
+            Sfx.play("bus_engine_start", 1f)
+            say(L.tr("इंजन चालू हो रहा है, 3 सेकंड.", "Engine starting, 3 seconds."), false)
+        }
+    }
+
     private fun startTrip() {
         if (started && !finished) { say(L.tr("सफ़र पहले से चल रहा है.", "The trip is already running.")); return }
         if (busLoop != 0) { Sfx.stop(busLoop); busLoop = 0 }
         stopCue = 0; stopShortTold = true; policeCue = 0; policeShortTold = false; policeWarnKm = -1f; policeHoldTicks = 0
         stopCountdownFor = -1; stopCountdownTicks = 0; hardBrakeThisTick = false
-        started = true; Sfx.play("bus_engine_start", 1f); busLoop = Sfx.playLoopRate("bus_engine_loop", 0f, 0.8f)
+        started = true; engineOn = true; engineWarmTicks = 0
+        Sfx.play("bus_engine_start", 1f); busLoop = Sfx.playLoopRate("bus_engine_loop", 0f, 0.8f)
         finished = false
         km = 0f
         fuel = 160f
@@ -277,6 +298,15 @@ class BusActivity : AppCompatActivity() {
     private fun tick() {
         ticks++
         if (!started || finished) { if (busLoop != 0) { Sfx.stop(busLoop); busLoop = 0 }; return }
+        if (engineWarmTicks > 0) {
+            engineWarmTicks--
+            if (engineWarmTicks == 0) {
+                engineOn = true
+                busLoop = Sfx.playLoopRate("bus_engine_loop", 0f, 0.8f)
+                say(L.tr("इंजन चालू. गैस बढ़ा सकते हैं.", "Engine on. You can accelerate."), false)
+            }
+        }
+        if (!engineOn && throttle != 0) throttle = 0
 
         // गति: गैस से बढ़ती है, बिना दबाए धीरे-धीरे कम होती है
         val target = throttle * 1.2f
