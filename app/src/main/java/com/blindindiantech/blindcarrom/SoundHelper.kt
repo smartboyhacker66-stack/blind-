@@ -84,7 +84,7 @@ object Sfx {
         "train_pa", "train_signal_green", "train_signal_red", "train_points", "train_rush", "train_crowd",
         "train_engine_on", "train_engine_off", "train_fan_on", "train_fan_off", "train_ac_on", "train_ac_off",
         "road_bridge_creak", "road_bridge_break", "app_open_door", "coin_toss", "cash_register", "fuel_pump", "loud_engine_blast", "slap_sound", "engine_sputter", "heavy_bike_crash", "brass_bell", "wrench_turning", "hammer_strike", "pneumatic_drill", "engine_rev_success", "wood_place", "stone_mine", "tyre_squeal", "wall_tak", "veh_vip_super_bike",
-        "veh_bike_sprint", "veh_bike_cruiser", "veh_bike_nimble", "veh_car_sedan", "veh_car_sport", "veh_car_heavy",
+        "veh_car_sedan", "veh_car_sport", "veh_car_heavy",
         "eng_fast_on", "eng_fast_off", "eng_fast_loop", "eng_heavy_on", "eng_heavy_off", "eng_heavy_loop",
         "eng_super_on", "eng_super_off", "eng_super_loop",
         "ding", "empty", "gem", "horn", "spinner", "step", "swish", "thud",
@@ -94,7 +94,7 @@ object Sfx {
         "khatpat", "mine", "pin", "ping", "route_central_ghatkopar_en", "route_central_ghatkopar_hi",
         "route_harbour_goregaon_en", "route_harbour_goregaon_hi", "route_harbour_panvel_en", "route_harbour_panvel_hi", "route_rajdhani_en", "route_rajdhani_hi",
         "route_transharbour_panvel_en", "route_transharbour_panvel_hi", "route_transharbour_vashi_en", "route_transharbour_vashi_hi", "tick", "wrench",
-        "bus_board_ding", "bus_passenger_talk", "bus_rain", "eng_car_heavy", "eng_car_petrol", "eng_car_sedan", "eng_car_sport", "eng_vip_super_bike",
+        "bus_board_ding", "bus_passenger_talk", "bus_rain", "eng_car_heavy", "eng_car_petrol", "eng_car_sedan", "eng_car_sport",
     )
 
     fun init(context: Context) {
