@@ -23,7 +23,7 @@ class BusActivity : AppCompatActivity() {
     private class Obstacle(val km: Float, val lane: Int, val kind: String)
 
     // km between stops are game figures; only the Bangalore total (about 990 km, savaari.com) is sourced
-    private val routes = listOf(
+    private val baseRoutes = listOf(
         Route("मुंबई से दिल्ली", "Mumbai to Delhi", listOf(
             Stop("मुंबई", "Mumbai", 0f), Stop("पुणे", "Pune", 150f), Stop("नासिक", "Nashik", 360f),
             Stop("इंदौर", "Indore", 860f), Stop("जयपुर", "Jaipur", 1440f), Stop("दिल्ली", "Delhi", 1720f))),
@@ -35,7 +35,25 @@ class BusActivity : AppCompatActivity() {
             Stop("बेलगाम", "Belgaum", 495f), Stop("धारवाड़", "Dharwad", 575f), Stop("दावणगेरे", "Davanagere", 720f),
             Stop("चित्रदुर्ग", "Chitradurga", 785f), Stop("तुमकूर", "Tumakuru", 920f), Stop("बेंगलुरु", "Bangalore", 990f)))
     )
+    // वापसी के रूट: हर रूट का उल्टा (स्टॉप उल्टे क्रम में, दूरी सही उल्टी)
+    private val routes: List<Route> = baseRoutes + baseRoutes.map { r ->
+        val total = r.stops.last().km
+        Route(
+            r.stops.last().hi + " से " + r.stops.first().hi,
+            r.stops.last().en + " to " + r.stops.first().en,
+            r.stops.reversed().map { Stop(it.hi, it.en, total - it.km) }
+        )
+    }
     private var routeIdx = 0
+    private var reversing = 0
+    private var pendingOutside = 0     // दरवाज़ा बंद होने पर बाहर छूटे यात्री (फ़ोन करते हैं)
+    private var quietMode = false      // "हंगामा कम": यात्रियों की बातचीत बंद
+    private var fogTicks = 0           // कोहरे के बचे ticks
+    private var arrivalAsked = false   // कोई यात्री "कब आएगा?" पूछ रहा है और जवाब बाकी है
+    private var arrivalAskTick = 0L
+    private var nightDrive = false     // रात का सफ़र
+    private var fuelUsed = 0f          // कुल खर्च हुआ डीज़ल (माइलेज के लिए)
+    private fun roughRoad() = (km / 60f).toInt() % 2 == 0   // सड़क की सतह: कभी खुरदरी, कभी चिकनी
     private var stops = routes[0].stops
 
     private fun chooseRoute() {
@@ -89,6 +107,10 @@ class BusActivity : AppCompatActivity() {
     private var policeHoldTicks = 0
     private var lastBeepTick = 0L
     private var seats = 20
+    private var engineOn = true        // इंजन कभी भी चालू/बंद हो सकता है
+    private var engineWarmTicks = 0    // इंजन चालू होने में लगने वाले ticks (लगभग 3 सेकंड)
+    private var depot = false          // बस डिपो में है, रवाना होने तक नहीं चलती
+    private var departTick = 0L        // रवाना होने का तय समय (ticks)
 
     private val passengers = ArrayList<Passenger>()
     private val obstacles = ArrayList<Obstacle>()
@@ -124,6 +146,9 @@ class BusActivity : AppCompatActivity() {
         Ui.holdButton(this, root, L.tr("गैस बढ़ाएँ", "Accelerate")) {
             if (started && !finished && atStop >= 0 && !doorOpen) say(L.tr("पहले दरवाज़ा खोलिए.", "Open the door first."))
             else if (started && !finished && boardingTicks > 0) say(L.tr("रुकिए, यात्री चढ़ रहे हैं.", "Wait, passengers are boarding."))
+            else if (started && !finished && depot) say(L.tr("पहले बस रवाना कीजिए.", "Depart the bus first."))
+            else if (started && !finished && !engineOn) say(L.tr("इंजन बंद है. पहले इंजन चालू कीजिए.", "Engine is off. Start the engine first."))
+            else if (started && !finished && engineWarmTicks > 0) say(L.tr("इंजन चालू हो रहा है.", "Engine is starting."))
             else if (started && !finished) { braking = false; throttle = (throttle + 20).coerceAtMost(100) }
             else say(L.tr("पहले सफ़र शुरू करें दबाइए.", "Press Start the trip first."))
         }
@@ -138,6 +163,19 @@ class BusActivity : AppCompatActivity() {
         Ui.holdButton(this, root, L.tr("दाईं लेन", "Right lane"), null, 400L) {
             if (started && !finished) { lane = (lane + 1).coerceAtMost(2); pressTurn(1); sayLane() }
         }
+        Ui.button(this, root, L.tr("यात्री: कब आएगा? — दस मिनट में", "Passenger: when? — Ten minutes")) { answerArrival(0) }
+        Ui.button(this, root, L.tr("कब आएगा? — रुको, खाना खाकर", "When? — Wait, after food")) { answerArrival(1) }
+        Ui.button(this, root, L.tr("कब आएगा? — अगला stop आ रहा है", "When? — Next stop is coming")) { answerArrival(2) }
+        Ui.button(this, root, L.tr("कब आएगा? — मुझे नहीं पता", "When? — I don't know")) { answerArrival(3) }
+        Ui.button(this, root, L.tr("हंगामा कम / ज़्यादा", "Less or more chatter")) {
+            quietMode = !quietMode
+            say(L.tr(if (quietMode) "हंगामा कम किया." else "यात्रियों की बातचीत चालू.", if (quietMode) "Chatter lowered." else "Passenger chatter on."))
+        }
+        Ui.button(this, root, L.tr("पेट्रोल भरवाएँ", "Refuel diesel")) { refuel() }
+        Ui.button(this, root, L.tr("ढाबे पर खाना", "Eat at dhaba")) { dhabaStop() }
+        Ui.holdButton(this, root, L.tr("रिवर्स", "Reverse"), null, 300L) { doReverse() }
+        Ui.button(this, root, L.tr("रवाना करें", "Depart")) { departBus() }.apply { textSize = 26f; minHeight = 220 }
+        Ui.button(this, root, L.tr("इंजन चालू / बंद", "Engine on / off")) { toggleEngine() }
         Ui.button(this, root, L.tr("दरवाज़ा खोलें", "Open door")) { openDoor() }.apply { textSize = 26f; minHeight = 220 }
         Ui.button(this, root, L.tr("दरवाज़ा बंद करें", "Close door")) { closeDoor() }.apply { textSize = 26f; minHeight = 220 }
         Ui.button(this, root, L.tr("हॉर्न बजाएँ", "Honk")) { Sfx.play("bus_horn", 1f) }
@@ -149,7 +187,7 @@ class BusActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (started && !finished && busLoop == 0) busLoop = Sfx.playLoopRate("bus_engine_loop", 0f, 0.8f)
+        if (started && !finished && engineOn && busLoop == 0) busLoop = Sfx.playLoopRate("bus_engine_loop", 0f, 0.8f)
         if (!running) {
             running = true
             handler.post(loop)
@@ -229,12 +267,96 @@ class BusActivity : AppCompatActivity() {
         say(L.tr("आगे $where में $what. लेन बदलें या ब्रेक लगाएँ.", "$what ahead in the $where. Change lane or brake."), false)
     }
 
+    /** पेट्रोल पंप पर: पैसे लगते हैं और समय भी (लगभग 2 सेकंड). */
+    private fun refuel() {
+        if (!started || finished || depot || atStop < 0 || doorOpen) { say(L.tr("पेट्रोल के लिए स्टॉप पर रुकिए.", "Stop at a stop to refuel.")); return }
+        if (fuel >= 160f) { say(L.tr("टंकी पहले से भरी है.", "The tank is already full.")); return }
+        val cost = ((160f - fuel) * 1.2f).toInt()
+        fuel = 160f
+        score -= cost; policeHoldTicks = 8
+        Sfx.play("bus_coin", 0.8f)
+        say(L.tr("डीज़ल भरा. $cost रुपये लगे. 2 सेकंड रुकिए.", "Diesel filled. $cost rupees spent. Wait 2 seconds."))
+    }
+
+    /** ढाबे पर: ड्राइवर और यात्री खाना खाते हैं, मूड सुधरता है, पैसे और समय लगते हैं. */
+    private fun dhabaStop() {
+        if (!started || finished || depot || atStop < 0 || doorOpen) { say(L.tr("ढाबे के लिए स्टॉप पर रुकिए.", "Stop at a stop to eat at the dhaba.")); return }
+        score -= 80; policeHoldTicks = 12
+        passengers.forEach { it.mood = (it.mood + 10).coerceAtMost(100) }
+        Sfx.play("bus_coin", 0.6f)
+        val rate = Random.nextInt(1, 6); score += rate * 10
+        say(L.tr("ढाबे का खाना: $rate/5. 80 रुपये लगे. 3 सेकंड रुकिए.", "Dhaba food rating: $rate out of 5. 80 rupees spent. Wait 3 seconds."))
+    }
+
+    /** "कब आएगा" का जवाब: यात्रियों का मूड बदलता है. */
+    private fun answerArrival(i: Int) {
+        if (passengers.isEmpty()) { say(L.tr("अभी कोई यात्री नहीं पूछ रहा.", "No passenger is asking right now.")); return }
+        arrivalAsked = false
+        val delta = when (i) { 0 -> 5; 1 -> -5; 2 -> 10; else -> -15 }
+        passengers.forEach { it.mood = (it.mood + delta).coerceIn(0, 100) }
+        val text = when (i) {
+            0 -> L.tr("दस मिनट में पहुँचेंगे.", "We will arrive in ten minutes.")
+            1 -> L.tr("रुको, खाना खाकर चलेंगे.", "Wait, we will go after food.")
+            2 -> L.tr("अगला स्टॉप आ रहा है.", "The next stop is coming.")
+            else -> L.tr("मुझे नहीं पता.", "I don't know.")
+        }
+        say(L.tr("ड्राइवर: ", "Driver: ") + text)
+    }
+
+    /** डिपो हेड ऑफ़िस में शिकायत: स्कोर घटता है. */
+    private fun headOfficeComplaint(reason: String) {
+        score -= 100
+        Sfx.play("bus_passenger_complaint", 1f)
+        say(L.tr("डिपो हेड ऑफ़िस में शिकायत गई: $reason. 100 रुपये कटे.", "Complaint sent to head office: $reason. 100 rupees deducted."))
+    }
+
+    /** रिवर्स: सिर्फ़ रुकी हुई बस में, दरवाज़ा बंद होने पर. */
+    private fun doReverse() {
+        if (!started || finished || depot) return
+        if (speed > 0f || !engineOn || doorOpen || boardingTicks > 0) {
+            say(L.tr("रिवर्स के लिए बस रोकिए, इंजन चालू रखिए और दरवाज़ा बंद कीजिए.", "To reverse, stop the bus, keep the engine on and close the door."))
+            return
+        }
+        reversing = 4
+        say(L.tr("रिवर्स.", "Reversing."), false)
+    }
+
+    /** रवाना: समय से पहले दबाने पर डिपो इंस्पेक्टर रोकता है और जुर्माना लगता है. */
+    private fun departBus() {
+        if (!started || finished || !depot) { say(L.tr("बस पहले से सड़क पर है.", "The bus is already on the road.")); return }
+        if (!engineOn) { say(L.tr("पहले इंजन चालू कीजिए.", "Start the engine first.")); return }
+        if (ticks < departTick) {
+            score -= 100; Sfx.play("bus_police_whistle", 0.8f); buzz()
+            say(L.tr("रुको! अभी departure का समय नहीं हुआ. डिपो इंस्पेक्टर ने रोका. 100 रुपये जुर्माना.", "Wait! It is not departure time yet. The depot inspector stopped you. 100 rupees fine."))
+            return
+        }
+        depot = false
+        Sfx.play("bus_brake_signal", 0.5f)
+        say(L.tr("बस रवाना. गैस बढ़ाइए.", "Bus departing. Press accelerate."))
+    }
+
+    /** इंजन बटन: बंद करने पर बस धीरे रुकती है; चालू करने में लगभग 3 सेकंड लगते हैं. */
+    private fun toggleEngine() {
+        if (!started || finished) { say(L.tr("पहले सफ़र शुरू करें.", "Start the trip first.")); return }
+        if (engineOn) {
+            engineOn = false; engineWarmTicks = 0; throttle = 0
+            if (speed > 5f) braking = true
+            if (busLoop != 0) { Sfx.stop(busLoop); busLoop = 0 }
+            say(L.tr("इंजन बंद.", "Engine off."))
+        } else if (engineWarmTicks == 0) {
+            engineWarmTicks = 12
+            Sfx.play("bus_engine_start", 1f)
+            say(L.tr("इंजन चालू हो रहा है, 3 सेकंड.", "Engine starting, 3 seconds."), false)
+        }
+    }
+
     private fun startTrip() {
         if (started && !finished) { say(L.tr("सफ़र पहले से चल रहा है.", "The trip is already running.")); return }
         if (busLoop != 0) { Sfx.stop(busLoop); busLoop = 0 }
         stopCue = 0; stopShortTold = true; policeCue = 0; policeShortTold = false; policeWarnKm = -1f; policeHoldTicks = 0
         stopCountdownFor = -1; stopCountdownTicks = 0; hardBrakeThisTick = false
-        started = true; Sfx.play("bus_engine_start", 1f); busLoop = Sfx.playLoopRate("bus_engine_loop", 0f, 0.8f)
+        started = true; engineOn = true; engineWarmTicks = 0; fuelUsed = 0f; nightDrive = false
+        Sfx.play("bus_engine_start", 1f); busLoop = Sfx.playLoopRate("bus_engine_loop", 0f, 0.8f)
         finished = false
         km = 0f
         fuel = 160f
@@ -253,10 +375,11 @@ class BusActivity : AppCompatActivity() {
         atStop = -1; doorOpen = false; boardingTicks = 0; accidents = 0; moodSum = 0; moodCount = 0; quickStreak = 0; startTick = ticks
         rainTicks = 0; nextRainTick = ticks + 400; nextChatTick = ticks + 120; nextTrafficTick = ticks + 30
         boardPassengers(0)
+        depot = true; departTick = ticks + 60   // लगभग 15 सेकंड बाद रवाना का समय
         val r = routes[routeIdx]
         say(L.tr(
-            "सफ़र शुरू, ${r.hi}. गैस से गति बढ़ेगी, ब्रेक से धीमी. स्टॉप पर दरवाज़ा खोलें और बंद करें. पहला स्टॉप ${stops[1].hi} है.",
-            "Trip started, ${r.en}. Accelerate to speed up, brake to slow down. Open and close the door at stops. The first stop is ${stops[1].en}."
+            "डिपो में ${r.hi} बस तैयार है. यात्री चढ़ रहे हैं. इंजन कभी भी चालू कर सकते हैं. समय आने पर रवाना करें दबाइए.",
+            "At the depot, ${r.en} bus is ready. Passengers are boarding. You can start the engine any time. Press depart when it is time."
         ))
     }
 
@@ -277,6 +400,99 @@ class BusActivity : AppCompatActivity() {
     private fun tick() {
         ticks++
         if (!started || finished) { if (busLoop != 0) { Sfx.stop(busLoop); busLoop = 0 }; return }
+        if (engineWarmTicks > 0) {
+            engineWarmTicks--
+            if (engineWarmTicks == 0) {
+                engineOn = true
+                busLoop = Sfx.playLoopRate("bus_engine_loop", 0f, 0.8f)
+                say(L.tr("इंजन चालू. गैस बढ़ा सकते हैं.", "Engine on. You can accelerate."), false)
+            }
+        }
+        if (!engineOn && throttle != 0) throttle = 0
+        if (depot) {
+            speed = 0f; throttle = 0
+            if (ticks % 24L == 0L) say(L.tr("डिपो में. बस में ${passengers.size} यात्री. समय आने पर रवाना करें दबाइए.", "At depot. ${passengers.size} passengers on board. Press depart when it is time."), false)
+            return
+        }
+
+        // यात्रियों का झगड़ा: कभी-कभी दो यात्री आपस में भिड़ते हैं (कार्टून जैसी आवाज़, कोई हिंसा का दृश्य नहीं)
+        if (!quietMode && passengers.size >= 2 && ticks % 200L == 0L && Random.nextInt(0, 6) == 0) {
+            passengers.forEach { it.mood = (it.mood - 4).coerceAtLeast(0) }
+            Sfx.play("bus_box_drop", 0.6f)
+            val a = passengers.random().name; val b = passengers.random().name
+            Sfx.play("accident_crash", 0.3f)
+            say(L.tr("$a और $b भिड़ गए! थप्पड़, फिर गिरने की आवाज़. बस में हंगामा, मूड गिरा.", "$a and $b are fighting! A slap, then a fall. The bus is in an uproar, mood dropped."), false)
+        }
+
+        // इंजन खराब: चलते समय कभी-कभी, इंजन दोबारा चालू करना पड़ता है
+        if (engineOn && speed > 40f && ticks % 700L == 0L && Random.nextInt(0, 10) == 0) {
+            engineOn = false; engineWarmTicks = 0; throttle = 0; braking = true; score -= 40
+            if (busLoop != 0) { Sfx.stop(busLoop); busLoop = 0 }
+            passengers.forEach { it.mood = (it.mood - 8).coerceAtLeast(0) }
+            Sfx.play("accident_crash", 0.5f)
+            say(L.tr("इंजन खराब हो गया! बस धीमी हो रही है. इंजन चालू कीजिए दबाकर.", "The engine has failed! The bus is slowing. Press engine on."), false)
+        }
+        // टिकट चेकर: कभी-कभी चढ़ता है, नाराज़ यात्री हों तो जुर्माना
+        if (speed > 10f && ticks % 900L == 0L && passengers.isNotEmpty() && Random.nextInt(0, 4) == 0) {
+            val angry = passengers.count { it.mood < 40 }
+            score += if (angry > 0) -50 * angry else 30
+            say(if (angry > 0) L.tr("टिकट चेकर: $angry यात्री नाराज़ हैं, जुर्माना.", "Ticket checker: $angry passengers are upset, fine.")
+                else L.tr("टिकट चेकर: सबके टिकट सही, 30 रुपये इनाम.", "Ticket checker: all tickets fine, 30 rupees bonus."), false)
+        }
+        // सड़क की सतह की आवाज़: खुरदरी सड़क पर ज़्यादा, चिकनी पर कम
+        if (speed > 30f && ticks % 12L == 0L) {
+            val rough = roughRoad()
+            Sfx.playRate("bus_rain", if (rough) 0.14f else 0.05f, if (rough) 0.8f else 1.3f)
+        }
+        // दिन-रात: हर कुछ देर में रात या सुबह बदलती है
+        if (ticks > 0L && ticks % 1500L == 0L) {
+            nightDrive = !nightDrive
+            say(if (nightDrive) L.tr("रात हो गई. धीमे और सावधानी से चलाइए.", "Night has come. Drive slowly and carefully.") else L.tr("सुबह हो गई.", "Morning has come."), false)
+        }
+        if (nightDrive && speed > 80f && ticks % 40L == 0L) passengers.forEach { it.mood = (it.mood - 1).coerceAtLeast(0) }
+
+        // टायर पंक्चर: चलते समय कभी-कभी, पहिया बदलने में समय और पैसा लगता है
+        if (speed > 40f && ticks % 500L == 0L && Random.nextInt(0, 8) == 0) {
+            speed = 0f; throttle = 0; policeHoldTicks = 24; score -= 60
+            passengers.forEach { it.mood = (it.mood - 8).coerceAtLeast(0) }
+            Sfx.play("accident_crash", 0.6f)
+            say(L.tr("टायर पंक्चर! ड्राइवर पहिया बदल रहा है. 6 सेकंड रुकिए, 60 रुपये का खर्च.", "Tyre puncture! The driver is changing the wheel. Wait 6 seconds. 60 rupees spent."), false)
+        }
+        // कोहरा: कभी-कभी आता है, कोहरे में तेज़ चलने से यात्री परेशान होते हैं
+        if (fogTicks > 0) {
+            fogTicks--
+            if (speed > 50f && fogTicks % 40 == 0) passengers.forEach { it.mood = (it.mood - 2).coerceAtLeast(0) }
+            if (fogTicks == 0) say(L.tr("कोहरा छँट गया.", "The fog has cleared."), false)
+        } else if (ticks % 600L == 0L && speed > 10f && Random.nextInt(0, 4) == 0) {
+            fogTicks = 200
+            say(L.tr("कोहरा शुरू. 50 से कम गति रखें.", "Fog ahead. Keep below 50."), false)
+        }
+        // "कब आएगा": जवाब न मिले तो यात्री बार-बार पूछता है और मूड गिरता है
+        if (arrivalAsked && ticks - arrivalAskTick >= 240L) {
+            arrivalAskTick = ticks
+            passengers.forEach { it.mood = (it.mood - 5).coerceAtLeast(0) }
+            say(L.tr("यात्री फिर पूछ रहा है: कब आएगा? जवाब दीजिए.", "A passenger asks again: when? Please answer."), false)
+        }
+
+        // बाहर छूटे यात्री फ़ोन करते हैं जब बस चल पड़े
+        if (pendingOutside > 0 && speed >= 5f && ticks % 40L == 0L) {
+            pendingOutside--
+            score -= 50; Sfx.play("bus_complaint", 0.7f)
+            say(L.tr("बाहर छूटे यात्री का फ़ोन: रुको, कहाँ हो? बस रिवर्स करके लाइए.", "A passenger left outside calls: Wait, where are you? Reverse and pick them up."), false)
+            if (pendingOutside == 0) headOfficeComplaint(L.tr("यात्री बाहर छूटे", "passengers left outside"))
+        }
+
+        // रिवर्स: रुकी हुई बस धीरे पीछे जाती है, बीप के साथ
+        if (reversing > 0) {
+            reversing--
+            km = (km - 0.4f).coerceAtLeast(0f)
+            if (ticks % 2L == 0L) Sfx.play("turn_warning_tone", 0.3f)
+            if (reversing == 0) {
+                say(L.tr("रिवर्स रोका.", "Reverse stopped."), false)
+                if (pendingOutside > 0) { pendingOutside = 0; say(L.tr("बाहर के यात्री बस में आ गए.", "The passengers outside got back on."), false) }
+            }
+            return
+        }
 
         // गति: गैस से बढ़ती है, बिना दबाए धीरे-धीरे कम होती है
         val target = throttle * 1.2f
@@ -293,7 +509,7 @@ class BusActivity : AppCompatActivity() {
         // दूरी और डीज़ल
         val stepKm = speed / 3600f * DT * SCALE
         km += stepKm
-        fuel -= stepKm * 0.08f
+        fuel -= stepKm * 0.08f; fuelUsed += stepKm * 0.08f
         if (fuel <= 0f) {
             fuel = 0f
             speed = 0f
@@ -421,8 +637,13 @@ class BusActivity : AppCompatActivity() {
             val left = Random.nextBoolean()
             Sfx.playLR(s, if (left) 0.8f else 0.15f, if (left) 0.15f else 0.8f, 1f)
         }
-        if (ticks >= nextChatTick && turnDir == 0 && stopCountdownFor < 0 && passengers.isNotEmpty()) {
+        if (ticks >= nextChatTick && turnDir == 0 && stopCountdownFor < 0 && passengers.isNotEmpty() && !quietMode) {
             nextChatTick = ticks + 120 + Random.nextInt(120)
+            if (!arrivalAsked && Random.nextInt(0, 3) == 0) {
+                arrivalAsked = true; arrivalAskTick = ticks
+                say(L.tr("यात्री: अगला स्टॉप कब आएगा? जवाब दीजिए.", "Passenger: when is the next stop? Please answer."), false)
+                return
+            }
             say(listOf(
                 L.tr("यात्री: भैया, चाय कहाँ मिलेगी?", "Passenger: where can we get tea?"),
                 L.tr("यात्री: गाड़ी बढ़िया चला रहे हो.", "Passenger: you drive nicely."),
@@ -553,7 +774,6 @@ class BusActivity : AppCompatActivity() {
         speed = 0f; throttle = 0; braking = false
         Sfx.play("bus_stop_chime", 0.8f)
         atStop = idx; doorOpen = false; doorWait = 0; bangs = 0; boardingTicks = 0; leaveWarned = false
-        fuel = 160f
         nextStop = idx + 1
         say(L.tr("${stop.hi} स्टॉप. दरवाज़ा खोलें दबाइए.", "${stop.en} stop. Press Open door."))
     }
@@ -603,6 +823,11 @@ class BusActivity : AppCompatActivity() {
         if (!doorOpen) { say(L.tr("दरवाज़ा पहले से बंद है.", "The door is already closed.")); return }
         if (boardingTicks > 0) { say(L.tr("रुकिए, यात्री चढ़ रहे हैं.", "Wait, passengers are boarding.")); return }
         doorOpen = false; atStop = -1; leaveWarned = false
+        if (Random.nextInt(0, 3) == 0) {
+            pendingOutside = 2   // कुछ यात्री दरवाज़े के बाहर रह सकते हैं
+            // कभी-कभी दरवाज़ा बंद होते समय सीढ़ी से गिर जाते हैं: head office शिकायत
+            if (Random.nextInt(0, 2) == 0) headOfficeComplaint(L.tr("दरवाज़ा बंद होते समय यात्री सीढ़ी से गिरे", "a passenger fell from the steps as the door closed"))
+        }
         Sfx.play("bus_door_close", 1f); buzz()
         say(L.tr("दरवाज़ा बंद. अब गैस बढ़ाएँ.", "Door closed. Now accelerate."))
     }
@@ -641,7 +866,9 @@ class BusActivity : AppCompatActivity() {
         val seconds = (ticks - startTick) / 4
         val onTime = seconds <= (stops.last().km / 2f + stops.size * 30).toLong()
         val sat = if (moodCount > 0) moodSum / moodCount else 70
-        val bonus = (if (onTime) 200 else 0) + sat * 2 + (if (accidents == 0) 200 else 0)
+        // माइलेज बोनस: कितने किलोमीटर प्रति लीटर चले
+        val mileageBonus = (km / maxOf(fuelUsed, 1f) * 10f).toInt()
+        val bonus = (if (onTime) 200 else 0) + sat * 2 + (if (accidents == 0) 200 else 0) + mileageBonus
         score += bonus
         val stars = 1 + (if (onTime) 1 else 0) + (if (sat >= 70 && accidents == 0) 1 else 0)
         val prefs = getSharedPreferences("bus", MODE_PRIVATE)
