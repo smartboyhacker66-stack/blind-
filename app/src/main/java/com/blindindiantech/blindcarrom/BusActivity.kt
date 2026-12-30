@@ -165,6 +165,8 @@ class BusActivity : AppCompatActivity() {
             quietMode = !quietMode
             say(L.tr(if (quietMode) "हंगामा कम किया." else "यात्रियों की बातचीत चालू.", if (quietMode) "Chatter lowered." else "Passenger chatter on."))
         }
+        Ui.button(this, root, L.tr("पेट्रोल भरवाएँ", "Refuel diesel")) { refuel() }
+        Ui.button(this, root, L.tr("ढाबे पर खाना", "Eat at dhaba")) { dhabaStop() }
         Ui.holdButton(this, root, L.tr("रिवर्स", "Reverse"), null, 300L) { doReverse() }
         Ui.button(this, root, L.tr("रवाना करें", "Depart")) { departBus() }.apply { textSize = 26f; minHeight = 220 }
         Ui.button(this, root, L.tr("इंजन चालू / बंद", "Engine on / off")) { toggleEngine() }
@@ -257,6 +259,26 @@ class BusActivity : AppCompatActivity() {
         }
         val where = laneName(ob.lane)
         say(L.tr("आगे $where में $what. लेन बदलें या ब्रेक लगाएँ.", "$what ahead in the $where. Change lane or brake."), false)
+    }
+
+    /** पेट्रोल पंप पर: पैसे लगते हैं और समय भी (लगभग 2 सेकंड). */
+    private fun refuel() {
+        if (!started || finished || depot || atStop < 0 || doorOpen) { say(L.tr("पेट्रोल के लिए स्टॉप पर रुकिए.", "Stop at a stop to refuel.")); return }
+        if (fuel >= 160f) { say(L.tr("टंकी पहले से भरी है.", "The tank is already full.")); return }
+        val cost = ((160f - fuel) * 1.2f).toInt()
+        fuel = 160f
+        score -= cost; policeHoldTicks = 8
+        Sfx.play("bus_coin", 0.8f)
+        say(L.tr("डीज़ल भरा. $cost रुपये लगे. 2 सेकंड रुकिए.", "Diesel filled. $cost rupees spent. Wait 2 seconds."))
+    }
+
+    /** ढाबे पर: ड्राइवर और यात्री खाना खाते हैं, मूड सुधरता है, पैसे और समय लगते हैं. */
+    private fun dhabaStop() {
+        if (!started || finished || depot || atStop < 0 || doorOpen) { say(L.tr("ढाबे के लिए स्टॉप पर रुकिए.", "Stop at a stop to eat at the dhaba.")); return }
+        score -= 80; policeHoldTicks = 12
+        passengers.forEach { it.mood = (it.mood + 10).coerceAtMost(100) }
+        Sfx.play("bus_coin", 0.6f)
+        say(L.tr("ढाबे पर खाना खाया. 80 रुपये लगे, यात्री खुश. 3 सेकंड रुकिए.", "You ate at the dhaba. 80 rupees spent, passengers happy. Wait 3 seconds."))
     }
 
     /** "कब आएगा" का जवाब: यात्रियों का मूड बदलता है. */
@@ -383,6 +405,13 @@ class BusActivity : AppCompatActivity() {
             speed = 0f; throttle = 0
             if (ticks % 24L == 0L) say(L.tr("डिपो में. बस में ${passengers.size} यात्री. समय आने पर रवाना करें दबाइए.", "At depot. ${passengers.size} passengers on board. Press depart when it is time."), false)
             return
+        }
+
+        // यात्रियों का झगड़ा: कभी-कभी दो यात्री आपस में भिड़ते हैं (कार्टून जैसी आवाज़, कोई हिंसा का दृश्य नहीं)
+        if (!quietMode && passengers.size >= 2 && ticks % 200L == 0L && Random.nextInt(0, 6) == 0) {
+            passengers.forEach { it.mood = (it.mood - 4).coerceAtLeast(0) }
+            Sfx.play("bus_box_drop", 0.6f)
+            say(L.tr("दो यात्री आपस में झगड़ने लगे! बस में हंगामा हो गया, मूड गिरा.", "Two passengers started arguing! The bus is in an uproar, mood dropped."), false)
         }
 
         // बाहर छूटे यात्री फ़ोन करते हैं जब बस चल पड़े
@@ -680,7 +709,6 @@ class BusActivity : AppCompatActivity() {
         speed = 0f; throttle = 0; braking = false
         Sfx.play("bus_stop_chime", 0.8f)
         atStop = idx; doorOpen = false; doorWait = 0; bangs = 0; boardingTicks = 0; leaveWarned = false
-        fuel = 160f
         nextStop = idx + 1
         say(L.tr("${stop.hi} स्टॉप. दरवाज़ा खोलें दबाइए.", "${stop.en} stop. Press Open door."))
     }
