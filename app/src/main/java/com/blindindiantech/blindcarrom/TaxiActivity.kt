@@ -88,17 +88,7 @@ class TaxiActivity : AppCompatActivity() {
         Ui.button(this, root, L.tr("स्थिति सुनें", "Read status")) { readStatus() }
         Ui.button(this, root, L.tr("वापस", "Back")) { finish() }
 
-        // स्क्रीन पर स्वाइप: बाएँ/दाएँ स्वाइप से लेन बदलें
-        root.setOnTouchListener { _: View, e: MotionEvent ->
-            when (e.action) {
-                MotionEvent.ACTION_DOWN -> { touchX = e.x; touchY = e.y }
-                MotionEvent.ACTION_UP -> {
-                    val dx = e.x - touchX
-                    if (abs(dx) > 120f && abs(dx) > abs(e.y - touchY)) changeLane(if (dx > 0) 1 else -1)
-                }
-            }
-            false
-        }
+        // लेन बदलने के लिए बटन ही इस्तेमाल होते हैं (स्वाइप नहीं)
     }
 
     override fun onResume() {
