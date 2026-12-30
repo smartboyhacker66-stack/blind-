@@ -91,6 +91,8 @@ class BusActivity : AppCompatActivity() {
     private var seats = 20
     private var engineOn = true        // इंजन कभी भी चालू/बंद हो सकता है
     private var engineWarmTicks = 0    // इंजन चालू होने में लगने वाले ticks (लगभग 3 सेकंड)
+    private var depot = false          // बस डिपो में है, रवाना होने तक नहीं चलती
+    private var departTick = 0L        // रवाना होने का तय समय (ticks)
 
     private val passengers = ArrayList<Passenger>()
     private val obstacles = ArrayList<Obstacle>()
@@ -126,6 +128,7 @@ class BusActivity : AppCompatActivity() {
         Ui.holdButton(this, root, L.tr("गैस बढ़ाएँ", "Accelerate")) {
             if (started && !finished && atStop >= 0 && !doorOpen) say(L.tr("पहले दरवाज़ा खोलिए.", "Open the door first."))
             else if (started && !finished && boardingTicks > 0) say(L.tr("रुकिए, यात्री चढ़ रहे हैं.", "Wait, passengers are boarding."))
+            else if (started && !finished && depot) say(L.tr("पहले बस रवाना कीजिए.", "Depart the bus first."))
             else if (started && !finished && !engineOn) say(L.tr("इंजन बंद है. पहले इंजन चालू कीजिए.", "Engine is off. Start the engine first."))
             else if (started && !finished && engineWarmTicks > 0) say(L.tr("इंजन चालू हो रहा है.", "Engine is starting."))
             else if (started && !finished) { braking = false; throttle = (throttle + 20).coerceAtMost(100) }
@@ -142,6 +145,7 @@ class BusActivity : AppCompatActivity() {
         Ui.holdButton(this, root, L.tr("दाईं लेन", "Right lane"), null, 400L) {
             if (started && !finished) { lane = (lane + 1).coerceAtMost(2); pressTurn(1); sayLane() }
         }
+        Ui.button(this, root, L.tr("रवाना करें", "Depart")) { departBus() }.apply { textSize = 26f; minHeight = 220 }
         Ui.button(this, root, L.tr("इंजन चालू / बंद", "Engine on / off")) { toggleEngine() }
         Ui.button(this, root, L.tr("दरवाज़ा खोलें", "Open door")) { openDoor() }.apply { textSize = 26f; minHeight = 220 }
         Ui.button(this, root, L.tr("दरवाज़ा बंद करें", "Close door")) { closeDoor() }.apply { textSize = 26f; minHeight = 220 }
@@ -234,6 +238,20 @@ class BusActivity : AppCompatActivity() {
         say(L.tr("आगे $where में $what. लेन बदलें या ब्रेक लगाएँ.", "$what ahead in the $where. Change lane or brake."), false)
     }
 
+    /** रवाना: समय से पहले दबाने पर डिपो इंस्पेक्टर रोकता है और जुर्माना लगता है. */
+    private fun departBus() {
+        if (!started || finished || !depot) { say(L.tr("बस पहले से सड़क पर है.", "The bus is already on the road.")); return }
+        if (!engineOn) { say(L.tr("पहले इंजन चालू कीजिए.", "Start the engine first.")); return }
+        if (ticks < departTick) {
+            score -= 100; Sfx.play("bus_police_whistle", 0.8f); buzz()
+            say(L.tr("रुको! अभी departure का समय नहीं हुआ. डिपो इंस्पेक्टर ने रोका. 100 रुपये जुर्माना.", "Wait! It is not departure time yet. The depot inspector stopped you. 100 rupees fine."))
+            return
+        }
+        depot = false
+        Sfx.play("bus_brake_signal", 0.5f)
+        say(L.tr("बस रवाना. गैस बढ़ाइए.", "Bus departing. Press accelerate."))
+    }
+
     /** इंजन बटन: बंद करने पर बस धीरे रुकती है; चालू करने में लगभग 3 सेकंड लगते हैं. */
     private fun toggleEngine() {
         if (!started || finished) { say(L.tr("पहले सफ़र शुरू करें.", "Start the trip first.")); return }
@@ -274,10 +292,11 @@ class BusActivity : AppCompatActivity() {
         atStop = -1; doorOpen = false; boardingTicks = 0; accidents = 0; moodSum = 0; moodCount = 0; quickStreak = 0; startTick = ticks
         rainTicks = 0; nextRainTick = ticks + 400; nextChatTick = ticks + 120; nextTrafficTick = ticks + 30
         boardPassengers(0)
+        depot = true; departTick = ticks + 60   // लगभग 15 सेकंड बाद रवाना का समय
         val r = routes[routeIdx]
         say(L.tr(
-            "सफ़र शुरू, ${r.hi}. गैस से गति बढ़ेगी, ब्रेक से धीमी. स्टॉप पर दरवाज़ा खोलें और बंद करें. पहला स्टॉप ${stops[1].hi} है.",
-            "Trip started, ${r.en}. Accelerate to speed up, brake to slow down. Open and close the door at stops. The first stop is ${stops[1].en}."
+            "डिपो में ${r.hi} बस तैयार है. यात्री चढ़ रहे हैं. इंजन कभी भी चालू कर सकते हैं. समय आने पर रवाना करें दबाइए.",
+            "At the depot, ${r.en} bus is ready. Passengers are boarding. You can start the engine any time. Press depart when it is time."
         ))
     }
 
@@ -307,6 +326,11 @@ class BusActivity : AppCompatActivity() {
             }
         }
         if (!engineOn && throttle != 0) throttle = 0
+        if (depot) {
+            speed = 0f; throttle = 0
+            if (ticks % 24L == 0L) say(L.tr("डिपो में. बस में ${passengers.size} यात्री. समय आने पर रवाना करें दबाइए.", "At depot. ${passengers.size} passengers on board. Press depart when it is time."), false)
+            return
+        }
 
         // गति: गैस से बढ़ती है, बिना दबाए धीरे-धीरे कम होती है
         val target = throttle * 1.2f
