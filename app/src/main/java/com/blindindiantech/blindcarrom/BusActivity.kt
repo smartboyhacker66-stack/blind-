@@ -48,6 +48,9 @@ class BusActivity : AppCompatActivity() {
     private var reversing = 0
     private var pendingOutside = 0     // दरवाज़ा बंद होने पर बाहर छूटे यात्री (फ़ोन करते हैं)
     private var quietMode = false      // "हंगामा कम": यात्रियों की बातचीत बंद
+    private var fogTicks = 0           // कोहरे के बचे ticks
+    private var arrivalAsked = false   // कोई यात्री "कब आएगा?" पूछ रहा है और जवाब बाकी है
+    private var arrivalAskTick = 0L
     private var stops = routes[0].stops
 
     private fun chooseRoute() {
@@ -284,6 +287,7 @@ class BusActivity : AppCompatActivity() {
     /** "कब आएगा" का जवाब: यात्रियों का मूड बदलता है. */
     private fun answerArrival(i: Int) {
         if (passengers.isEmpty()) { say(L.tr("अभी कोई यात्री नहीं पूछ रहा.", "No passenger is asking right now.")); return }
+        arrivalAsked = false
         val delta = when (i) { 0 -> 5; 1 -> -5; 2 -> 10; else -> -15 }
         passengers.forEach { it.mood = (it.mood + delta).coerceIn(0, 100) }
         val text = when (i) {
@@ -411,7 +415,32 @@ class BusActivity : AppCompatActivity() {
         if (!quietMode && passengers.size >= 2 && ticks % 200L == 0L && Random.nextInt(0, 6) == 0) {
             passengers.forEach { it.mood = (it.mood - 4).coerceAtLeast(0) }
             Sfx.play("bus_box_drop", 0.6f)
-            say(L.tr("दो यात्री आपस में झगड़ने लगे! बस में हंगामा हो गया, मूड गिरा.", "Two passengers started arguing! The bus is in an uproar, mood dropped."), false)
+            val a = passengers.random().name; val b = passengers.random().name
+            Sfx.play("accident_crash", 0.3f)
+            say(L.tr("$a और $b भिड़ गए! थप्पड़, फिर गिरने की आवाज़. बस में हंगामा, मूड गिरा.", "$a and $b are fighting! A slap, then a fall. The bus is in an uproar, mood dropped."), false)
+        }
+
+        // टायर पंक्चर: चलते समय कभी-कभी, पहिया बदलने में समय और पैसा लगता है
+        if (speed > 40f && ticks % 500L == 0L && Random.nextInt(0, 8) == 0) {
+            speed = 0f; throttle = 0; policeHoldTicks = 24; score -= 60
+            passengers.forEach { it.mood = (it.mood - 8).coerceAtLeast(0) }
+            Sfx.play("accident_crash", 0.6f)
+            say(L.tr("टायर पंक्चर! ड्राइवर पहिया बदल रहा है. 6 सेकंड रुकिए, 60 रुपये का खर्च.", "Tyre puncture! The driver is changing the wheel. Wait 6 seconds. 60 rupees spent."), false)
+        }
+        // कोहरा: कभी-कभी आता है, कोहरे में तेज़ चलने से यात्री परेशान होते हैं
+        if (fogTicks > 0) {
+            fogTicks--
+            if (speed > 50f && fogTicks % 40 == 0) passengers.forEach { it.mood = (it.mood - 2).coerceAtLeast(0) }
+            if (fogTicks == 0) say(L.tr("कोहरा छँट गया.", "The fog has cleared."), false)
+        } else if (ticks % 600L == 0L && speed > 10f && Random.nextInt(0, 4) == 0) {
+            fogTicks = 200
+            say(L.tr("कोहरा शुरू. 50 से कम गति रखें.", "Fog ahead. Keep below 50."), false)
+        }
+        // "कब आएगा": जवाब न मिले तो यात्री बार-बार पूछता है और मूड गिरता है
+        if (arrivalAsked && ticks - arrivalAskTick >= 240L) {
+            arrivalAskTick = ticks
+            passengers.forEach { it.mood = (it.mood - 5).coerceAtLeast(0) }
+            say(L.tr("यात्री फिर पूछ रहा है: कब आएगा? जवाब दीजिए.", "A passenger asks again: when? Please answer."), false)
         }
 
         // बाहर छूटे यात्री फ़ोन करते हैं जब बस चल पड़े
@@ -579,6 +608,11 @@ class BusActivity : AppCompatActivity() {
         }
         if (ticks >= nextChatTick && turnDir == 0 && stopCountdownFor < 0 && passengers.isNotEmpty() && !quietMode) {
             nextChatTick = ticks + 120 + Random.nextInt(120)
+            if (!arrivalAsked && Random.nextInt(0, 3) == 0) {
+                arrivalAsked = true; arrivalAskTick = ticks
+                say(L.tr("यात्री: अगला स्टॉप कब आएगा? जवाब दीजिए.", "Passenger: when is the next stop? Please answer."), false)
+                return
+            }
             say(listOf(
                 L.tr("यात्री: भैया, चाय कहाँ मिलेगी?", "Passenger: where can we get tea?"),
                 L.tr("यात्री: गाड़ी बढ़िया चला रहे हो.", "Passenger: you drive nicely."),
