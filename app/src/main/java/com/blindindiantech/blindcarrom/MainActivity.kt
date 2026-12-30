@@ -95,6 +95,9 @@ class MainActivity : AppCompatActivity() {
                 announceNew()
             }
         }
+        findViewById<Button>(R.id.btnTaxi).setOnClickListener {
+            startActivity(android.content.Intent(this, TaxiActivity::class.java))
+        }
         findViewById<Button>(R.id.btnMore).setOnClickListener {
             Fx.press(this, "settings")
             showPanel(more, R.id.titleMore)

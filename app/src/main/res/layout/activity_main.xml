@@ -80,6 +80,14 @@
                 android:textSize="18sp" />
 
             <Button
+                android:id="@+id/btnTaxi"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="72dp"
+                android:text="3D ऑडियो सिटी टैक्सी / 3D audio city taxi"
+                android:textSize="18sp" />
+
+            <Button
                 android:id="@+id/btnMore"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
