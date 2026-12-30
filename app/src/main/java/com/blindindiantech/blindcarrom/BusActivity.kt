@@ -46,6 +46,8 @@ class BusActivity : AppCompatActivity() {
     }
     private var routeIdx = 0
     private var reversing = 0
+    private var pendingOutside = 0     // दरवाज़ा बंद होने पर बाहर छूटे यात्री (फ़ोन करते हैं)
+    private var quietMode = false      // "हंगामा कम": यात्रियों की बातचीत बंद
     private var stops = routes[0].stops
 
     private fun chooseRoute() {
@@ -155,6 +157,14 @@ class BusActivity : AppCompatActivity() {
         Ui.holdButton(this, root, L.tr("दाईं लेन", "Right lane"), null, 400L) {
             if (started && !finished) { lane = (lane + 1).coerceAtMost(2); pressTurn(1); sayLane() }
         }
+        Ui.button(this, root, L.tr("यात्री: कब आएगा? — दस मिनट में", "Passenger: when? — Ten minutes")) { answerArrival(0) }
+        Ui.button(this, root, L.tr("कब आएगा? — रुको, खाना खाकर", "When? — Wait, after food")) { answerArrival(1) }
+        Ui.button(this, root, L.tr("कब आएगा? — अगला stop आ रहा है", "When? — Next stop is coming")) { answerArrival(2) }
+        Ui.button(this, root, L.tr("कब आएगा? — मुझे नहीं पता", "When? — I don't know")) { answerArrival(3) }
+        Ui.button(this, root, L.tr("हंगामा कम / ज़्यादा", "Less or more chatter")) {
+            quietMode = !quietMode
+            say(L.tr(if (quietMode) "हंगामा कम किया." else "यात्रियों की बातचीत चालू.", if (quietMode) "Chatter lowered." else "Passenger chatter on."))
+        }
         Ui.holdButton(this, root, L.tr("रिवर्स", "Reverse"), null, 300L) { doReverse() }
         Ui.button(this, root, L.tr("रवाना करें", "Depart")) { departBus() }.apply { textSize = 26f; minHeight = 220 }
         Ui.button(this, root, L.tr("इंजन चालू / बंद", "Engine on / off")) { toggleEngine() }
@@ -247,6 +257,27 @@ class BusActivity : AppCompatActivity() {
         }
         val where = laneName(ob.lane)
         say(L.tr("आगे $where में $what. लेन बदलें या ब्रेक लगाएँ.", "$what ahead in the $where. Change lane or brake."), false)
+    }
+
+    /** "कब आएगा" का जवाब: यात्रियों का मूड बदलता है. */
+    private fun answerArrival(i: Int) {
+        if (passengers.isEmpty()) { say(L.tr("अभी कोई यात्री नहीं पूछ रहा.", "No passenger is asking right now.")); return }
+        val delta = when (i) { 0 -> 5; 1 -> -5; 2 -> 10; else -> -15 }
+        passengers.forEach { it.mood = (it.mood + delta).coerceIn(0, 100) }
+        val text = when (i) {
+            0 -> L.tr("दस मिनट में पहुँचेंगे.", "We will arrive in ten minutes.")
+            1 -> L.tr("रुको, खाना खाकर चलेंगे.", "Wait, we will go after food.")
+            2 -> L.tr("अगला स्टॉप आ रहा है.", "The next stop is coming.")
+            else -> L.tr("मुझे नहीं पता.", "I don't know.")
+        }
+        say(L.tr("ड्राइवर: ", "Driver: ") + text)
+    }
+
+    /** डिपो हेड ऑफ़िस में शिकायत: स्कोर घटता है. */
+    private fun headOfficeComplaint(reason: String) {
+        score -= 100
+        Sfx.play("bus_passenger_complaint", 1f)
+        say(L.tr("डिपो हेड ऑफ़िस में शिकायत गई: $reason. 100 रुपये कटे.", "Complaint sent to head office: $reason. 100 rupees deducted."))
     }
 
     /** रिवर्स: सिर्फ़ रुकी हुई बस में, दरवाज़ा बंद होने पर. */
@@ -354,12 +385,23 @@ class BusActivity : AppCompatActivity() {
             return
         }
 
+        // बाहर छूटे यात्री फ़ोन करते हैं जब बस चल पड़े
+        if (pendingOutside > 0 && speed >= 5f && ticks % 40L == 0L) {
+            pendingOutside--
+            score -= 50; Sfx.play("bus_complaint", 0.7f)
+            say(L.tr("बाहर छूटे यात्री का फ़ोन: रुको, कहाँ हो? बस रिवर्स करके लाइए.", "A passenger left outside calls: Wait, where are you? Reverse and pick them up."), false)
+            if (pendingOutside == 0) headOfficeComplaint(L.tr("यात्री बाहर छूटे", "passengers left outside"))
+        }
+
         // रिवर्स: रुकी हुई बस धीरे पीछे जाती है, बीप के साथ
         if (reversing > 0) {
             reversing--
             km = (km - 0.4f).coerceAtLeast(0f)
             if (ticks % 2L == 0L) Sfx.play("turn_warning_tone", 0.3f)
-            if (reversing == 0) say(L.tr("रिवर्स रोका.", "Reverse stopped."), false)
+            if (reversing == 0) {
+                say(L.tr("रिवर्स रोका.", "Reverse stopped."), false)
+                if (pendingOutside > 0) { pendingOutside = 0; say(L.tr("बाहर के यात्री बस में आ गए.", "The passengers outside got back on."), false) }
+            }
             return
         }
 
@@ -506,7 +548,7 @@ class BusActivity : AppCompatActivity() {
             val left = Random.nextBoolean()
             Sfx.playLR(s, if (left) 0.8f else 0.15f, if (left) 0.15f else 0.8f, 1f)
         }
-        if (ticks >= nextChatTick && turnDir == 0 && stopCountdownFor < 0 && passengers.isNotEmpty()) {
+        if (ticks >= nextChatTick && turnDir == 0 && stopCountdownFor < 0 && passengers.isNotEmpty() && !quietMode) {
             nextChatTick = ticks + 120 + Random.nextInt(120)
             say(listOf(
                 L.tr("यात्री: भैया, चाय कहाँ मिलेगी?", "Passenger: where can we get tea?"),
@@ -688,6 +730,7 @@ class BusActivity : AppCompatActivity() {
         if (!doorOpen) { say(L.tr("दरवाज़ा पहले से बंद है.", "The door is already closed.")); return }
         if (boardingTicks > 0) { say(L.tr("रुकिए, यात्री चढ़ रहे हैं.", "Wait, passengers are boarding.")); return }
         doorOpen = false; atStop = -1; leaveWarned = false
+        if (Random.nextInt(0, 3) == 0) pendingOutside = 2   // कुछ यात्री दरवाज़े के बाहर रह सकते हैं
         Sfx.play("bus_door_close", 1f); buzz()
         say(L.tr("दरवाज़ा बंद. अब गैस बढ़ाएँ.", "Door closed. Now accelerate."))
     }
