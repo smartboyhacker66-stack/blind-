@@ -23,7 +23,7 @@ class BusActivity : AppCompatActivity() {
     private class Obstacle(val km: Float, val lane: Int, val kind: String)
 
     // km between stops are game figures; only the Bangalore total (about 990 km, savaari.com) is sourced
-    private val routes = listOf(
+    private val baseRoutes = listOf(
         Route("मुंबई से दिल्ली", "Mumbai to Delhi", listOf(
             Stop("मुंबई", "Mumbai", 0f), Stop("पुणे", "Pune", 150f), Stop("नासिक", "Nashik", 360f),
             Stop("इंदौर", "Indore", 860f), Stop("जयपुर", "Jaipur", 1440f), Stop("दिल्ली", "Delhi", 1720f))),
@@ -35,7 +35,17 @@ class BusActivity : AppCompatActivity() {
             Stop("बेलगाम", "Belgaum", 495f), Stop("धारवाड़", "Dharwad", 575f), Stop("दावणगेरे", "Davanagere", 720f),
             Stop("चित्रदुर्ग", "Chitradurga", 785f), Stop("तुमकूर", "Tumakuru", 920f), Stop("बेंगलुरु", "Bangalore", 990f)))
     )
+    // वापसी के रूट: हर रूट का उल्टा (स्टॉप उल्टे क्रम में, दूरी सही उल्टी)
+    private val routes: List<Route> = baseRoutes + baseRoutes.map { r ->
+        val total = r.stops.last().km
+        Route(
+            r.stops.last().hi + " से " + r.stops.first().hi,
+            r.stops.last().en + " to " + r.stops.first().en,
+            r.stops.reversed().map { Stop(it.hi, it.en, total - it.km) }
+        )
+    }
     private var routeIdx = 0
+    private var reversing = 0
     private var stops = routes[0].stops
 
     private fun chooseRoute() {
@@ -145,6 +155,7 @@ class BusActivity : AppCompatActivity() {
         Ui.holdButton(this, root, L.tr("दाईं लेन", "Right lane"), null, 400L) {
             if (started && !finished) { lane = (lane + 1).coerceAtMost(2); pressTurn(1); sayLane() }
         }
+        Ui.holdButton(this, root, L.tr("रिवर्स", "Reverse"), null, 300L) { doReverse() }
         Ui.button(this, root, L.tr("रवाना करें", "Depart")) { departBus() }.apply { textSize = 26f; minHeight = 220 }
         Ui.button(this, root, L.tr("इंजन चालू / बंद", "Engine on / off")) { toggleEngine() }
         Ui.button(this, root, L.tr("दरवाज़ा खोलें", "Open door")) { openDoor() }.apply { textSize = 26f; minHeight = 220 }
@@ -238,6 +249,17 @@ class BusActivity : AppCompatActivity() {
         say(L.tr("आगे $where में $what. लेन बदलें या ब्रेक लगाएँ.", "$what ahead in the $where. Change lane or brake."), false)
     }
 
+    /** रिवर्स: सिर्फ़ रुकी हुई बस में, दरवाज़ा बंद होने पर. */
+    private fun doReverse() {
+        if (!started || finished || depot) return
+        if (speed > 0f || !engineOn || doorOpen || boardingTicks > 0) {
+            say(L.tr("रिवर्स के लिए बस रोकिए, इंजन चालू रखिए और दरवाज़ा बंद कीजिए.", "To reverse, stop the bus, keep the engine on and close the door."))
+            return
+        }
+        reversing = 4
+        say(L.tr("रिवर्स.", "Reversing."), false)
+    }
+
     /** रवाना: समय से पहले दबाने पर डिपो इंस्पेक्टर रोकता है और जुर्माना लगता है. */
     private fun departBus() {
         if (!started || finished || !depot) { say(L.tr("बस पहले से सड़क पर है.", "The bus is already on the road.")); return }
@@ -329,6 +351,15 @@ class BusActivity : AppCompatActivity() {
         if (depot) {
             speed = 0f; throttle = 0
             if (ticks % 24L == 0L) say(L.tr("डिपो में. बस में ${passengers.size} यात्री. समय आने पर रवाना करें दबाइए.", "At depot. ${passengers.size} passengers on board. Press depart when it is time."), false)
+            return
+        }
+
+        // रिवर्स: रुकी हुई बस धीरे पीछे जाती है, बीप के साथ
+        if (reversing > 0) {
+            reversing--
+            km = (km - 0.4f).coerceAtLeast(0f)
+            if (ticks % 2L == 0L) Sfx.play("turn_warning_tone", 0.3f)
+            if (reversing == 0) say(L.tr("रिवर्स रोका.", "Reverse stopped."), false)
             return
         }
 
