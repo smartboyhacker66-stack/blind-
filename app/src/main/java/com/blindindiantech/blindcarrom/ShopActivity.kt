@@ -335,7 +335,7 @@ class ShopActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun simpleBuy(path: String, body: JSONObject, okText: String) {
+    private fun simpleBuy(path: String, body: JSONObject, okText: String = L.tr("\u0916\u0930\u0940\u0926 \u0939\u094b \u0917\u0908.", "Purchased.")) {
         if (Net.token == null) { speak(L.tr("पहले लॉगिन कीजिए.", "Please sign in first.")); return }
         if (busy) return
         busy = true
