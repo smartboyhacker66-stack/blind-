@@ -31,6 +31,7 @@ class AutoRickshawActivity : AppCompatActivity() {
     private var ticks = 0
     private var score = 0
     private val loopIds = HashMap<String, Int>()
+    private val LOOP_VOL = 0.6f
     private val lastPress = HashMap<String, Long>()
 
     private var riding = false
@@ -151,8 +152,8 @@ class AutoRickshawActivity : AppCompatActivity() {
     private fun loopSound(name: String, on: Boolean, pan: Float = 0f, rate: Float = 1f) {
         val id = loopIds[name]
         if (on && running) {
-            if (id == null) loopIds[name] = Sfx.playLoopRate(name, pan, rate)
-            else Sfx.tune(id, pan, rate)
+            if (id == null) loopIds[name] = Sfx.playLoopRate(name, LOOP_VOL, rate)
+            else Sfx.tune(id, LOOP_VOL, rate)
         } else if (id != null) {
             Sfx.stop(id)
             loopIds.remove(name)
