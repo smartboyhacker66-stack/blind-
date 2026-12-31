@@ -10,9 +10,10 @@ const MENU_BUTTONS = {
     [{ text: 'दुकान की स्थिति', callback_data: 'm_shop_status' }, { text: 'आँकड़े', callback_data: 'm_stats' }],
     [{ text: 'सिक्का बदलना चालू', callback_data: 'm_conv_on' }, { text: 'सिक्का बदलना बंद', callback_data: 'm_conv_off' }],
     [{ text: 'सूचनाएँ देखें', callback_data: 'm_notifs' }, { text: 'कमांड की सूची', callback_data: 'm_help' }],
+    [{ text: 'New Admin', callback_data: 'm_issue' }, { text: 'Admin List', callback_data: 'm_admins' }],
   ],
 };
-const MENU_CMDS = { m_shop_on: '/shop on', m_shop_off: '/shop off', m_shop_status: '/shop status', m_stats: '/stats', m_conv_on: '/convert on', m_conv_off: '/convert off', m_notifs: '/notifs', m_help: '/help' };
+const MENU_CMDS = { m_shop_on: '/shop on', m_shop_off: '/shop off', m_shop_status: '/shop status', m_stats: '/stats', m_conv_on: '/convert on', m_conv_off: '/convert off', m_notifs: '/notifs', m_help: '/help', m_issue: '/issuecredentials', m_admins: '/admins' };
 const MAX_ALLOT = 100000000;
 const OWNER_NAME_KEYS = ['demon verified'];
 const OWNER_BLOCK_MSG = 'This account is protected. No admin command can change its balance, status or PIN.';
