@@ -111,6 +111,7 @@ object Sfx {
                     .build()
             )
             .build()
+        p.setOnLoadCompleteListener { _, sample, status -> if (status == 0) onSampleLoaded(sample) }
         for (n in names) {
             val res = app.resources.getIdentifier(n, "raw", app.packageName)
             if (res != 0) ids[n] = p.load(app, res, 1)
@@ -118,6 +119,41 @@ object Sfx {
         pool = p
     }
 
+    private class PendingLoop(val token: Int, val sample: Int, val left: Float, val right: Float, val rate: Float)
+    private val loadedSamples = HashSet<Int>()
+    private val pendingLoops = ArrayList<PendingLoop>()
+    private val tokenToStream = HashMap<Int, Int>()
+    private var nextToken = -1
+
+    private fun onSampleLoaded(sample: Int) {
+        loadedSamples.add(sample)
+        val it = pendingLoops.iterator()
+        while (it.hasNext()) {
+            val p = it.next()
+            if (p.sample == sample) {
+                it.remove()
+                tokenToStream[p.token] = try { pool?.play(p.sample, p.left, p.right, 1, -1, p.rate) ?: 0 } catch (e: Exception) { 0 }
+            }
+        }
+    }
+
+    /** Loop start. If the sample is still loading, it starts on load and a negative token is returned. */
+    private fun startLoop(sample: Int, left: Float, right: Float, rate: Float): Int {
+        if (loadedSamples.contains(sample)) {
+            return try { pool?.play(sample, left, right, 1, -1, rate) ?: 0 } catch (e: Exception) { 0 }
+        }
+        val token = nextToken--
+        pendingLoops.add(PendingLoop(token, sample, left, right, rate))
+        return token
+    }
+
+    private fun resolve(id: Int): Int = if (id >= 0) id else (tokenToStream[id] ?: 0)
+
+    private fun cancelPending(id: Int) {
+        if (id >= 0) return
+        pendingLoops.removeAll { it.token == id }
+        tokenToStream.remove(id)
+    }
     fun play(name: String, volume: Float = 1f) = playPan(name, volume, volume)
 
     /** क्या इस नाम की फ़ाइल लोड हो चुकी है (तब Synth की जगह यही बजेगी). */
@@ -127,7 +163,7 @@ object Sfx {
     fun playLoop(name: String, volume: Float = 0.6f): Int {
         if (!Fx.soundOn) return 0
         val id = ids[name] ?: return 0
-        return try { pool?.play(id, volume, volume, 1, -1, 1f) ?: 0 } catch (e: Exception) { 0 }
+        return startLoop(id, volume, volume, 1f)
     }
 
     /** चाल के हिसाब से ऊँचाई बदलकर एक बार चलाना. */
@@ -140,7 +176,7 @@ object Sfx {
     fun playLoopRate(name: String, volume: Float, rate: Float): Int {
         if (!Fx.soundOn) return 0
         val id = ids[name] ?: return 0
-        return try { pool?.play(id, volume, volume, 1, -1, rate.coerceIn(0.5f, 2f)) ?: 0 } catch (e: Exception) { 0 }
+        return startLoop(id, volume, volume, rate.coerceIn(0.5f, 2f))
     }
 
     fun playLR(name: String, left: Float, right: Float, rate: Float): Int {
@@ -149,7 +185,8 @@ object Sfx {
         return try { pool?.play(id, left, right, 1, 0, rate.coerceIn(0.5f, 2f)) ?: 0 } catch (e: Exception) { 0 }
     }
 
-    fun tuneLR(streamId: Int, left: Float, right: Float, rate: Float) {
+    fun tuneLR(token: Int, left: Float, right: Float, rate: Float) {
+        val streamId = resolve(token)
         if (streamId == 0) return
         try {
             pool?.setVolume(streamId, left, right)
@@ -157,7 +194,8 @@ object Sfx {
         } catch (e: Exception) { }
     }
 
-    fun tune(streamId: Int, volume: Float, rate: Float) {
+    fun tune(token: Int, volume: Float, rate: Float) {
+        val streamId = resolve(token)
         if (streamId == 0) return
         try {
             pool?.setVolume(streamId, volume, volume)
@@ -165,7 +203,9 @@ object Sfx {
         } catch (e: Exception) { }
     }
 
-    fun stop(streamId: Int) {
+    fun stop(token: Int) {
+        val streamId = resolve(token)
+        cancelPending(token)
         if (streamId != 0) try { pool?.stop(streamId) } catch (e: Exception) { }
     }
 
