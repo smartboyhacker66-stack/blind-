@@ -95,6 +95,42 @@ class MainActivity : AppCompatActivity() {
                 announceNew()
             }
         }
+        findViewById<Button>(R.id.btnAmbulance).setOnClickListener {
+            startActivity(android.content.Intent(this, AmbulanceRescueActivity::class.java))
+        }
+        findViewById<Button>(R.id.btnAutoRickshaw).setOnClickListener {
+            startActivity(android.content.Intent(this, AutoRickshawActivity::class.java))
+        }
+        findViewById<Button>(R.id.btnBorderPursuit).setOnClickListener {
+            startActivity(android.content.Intent(this, BorderPursuitActivity::class.java))
+        }
+        findViewById<Button>(R.id.btnMonsterTruck).setOnClickListener {
+            startActivity(android.content.Intent(this, MonsterTruckActivity::class.java))
+        }
+        findViewById<Button>(R.id.btnNightConvoy).setOnClickListener {
+            startActivity(android.content.Intent(this, NightConvoyActivity::class.java))
+        }
+        findViewById<Button>(R.id.btnOffRoadSafari).setOnClickListener {
+            startActivity(android.content.Intent(this, OffRoadSafariActivity::class.java))
+        }
+        findViewById<Button>(R.id.btnOilTanker).setOnClickListener {
+            startActivity(android.content.Intent(this, OilTankerActivity::class.java))
+        }
+        findViewById<Button>(R.id.btnPushbackTug).setOnClickListener {
+            startActivity(android.content.Intent(this, PushbackTugActivity::class.java))
+        }
+        findViewById<Button>(R.id.btnSchoolBus).setOnClickListener {
+            startActivity(android.content.Intent(this, SchoolBusActivity::class.java))
+        }
+        findViewById<Button>(R.id.btnSnowplow).setOnClickListener {
+            startActivity(android.content.Intent(this, SnowplowActivity::class.java))
+        }
+        findViewById<Button>(R.id.btnTowTruck).setOnClickListener {
+            startActivity(android.content.Intent(this, TowTruckActivity::class.java))
+        }
+        findViewById<Button>(R.id.btnTaxi).setOnClickListener {
+            startActivity(android.content.Intent(this, TaxiActivity::class.java))
+        }
         findViewById<Button>(R.id.btnMore).setOnClickListener {
             Fx.press(this, "settings")
             showPanel(more, R.id.titleMore)
