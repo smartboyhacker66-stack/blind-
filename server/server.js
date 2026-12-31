@@ -686,7 +686,32 @@ const VIP_ID = 'vip_super_bike';
       return send(res, 200, { ok: true, balance: nb, heavyFuelLitres: fuel.heavy, invoice: pr.invoice });
     }
 
-        if (path === '/api/battery/buy' && req.method === 'POST') {
+        if (path === '/api/blaster/buy' && req.method === 'POST') {
+      const BLASTER_PRICE = 85;
+      const rec = await store.getUser(user.id);
+      const bal = await store.getBalance(user.id);
+      if (bal === null || bal < BLASTER_PRICE) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: BLASTER_PRICE });
+      const nb = await store.adjustBalance(user.id, -BLASTER_PRICE);
+      const blasters = ((rec && rec.blasters) || 0) + 1;
+      const pr = await recordPurchase(rec, 'engine_blaster', BLASTER_PRICE);
+      await store.updateUser(user.id, { blasters, history: pr.hist });
+      return send(res, 200, { ok: true, balance: nb, blasters, invoice: pr.invoice });
+    }
+    if (path === '/api/protection/buy' && req.method === 'POST') {
+      const TIERS = { heavy: { price: 2000, grants: ['patches', 'powerPatches', 'locationPatches'] }, medium: { price: 1000, grants: ['patches', 'powerPatches'] }, light: { price: 500, grants: ['patches'] } };
+      const tier = TIERS[body.tier];
+      if (!tier) return send(res, 400, { error: 'bad_tier' });
+      const rec = await store.getUser(user.id);
+      const bal = await store.getBalance(user.id);
+      if (bal === null || bal < tier.price) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: tier.price });
+      const nb = await store.adjustBalance(user.id, -tier.price);
+      const upd = {};
+      for (const k of tier.grants) upd[k] = ((rec && rec[k]) || 0) + 1;
+      const pr = await recordPurchase(rec, 'protection_' + body.tier, tier.price);
+      await store.updateUser(user.id, { ...upd, history: pr.hist });
+      return send(res, 200, { ok: true, balance: nb, granted: tier.grants, invoice: pr.invoice });
+    }
+    if (path === '/api/battery/buy' && req.method === 'POST') {
       const BATTERY_PRICE = 100;
       const rec = await store.getUser(user.id);
       const bal = await store.getBalance(user.id);
@@ -1405,7 +1430,7 @@ const VIP_ID = 'vip_super_bike';
 
     if (path === '/api/me') {
       const rec = await store.getUser(user.id);
-      return send(res, 200, { gems: (rec && rec.gems) || 0, patches: (rec && rec.patches) || 0, punctures: (rec && rec.punctures) || 0, golden: !!(rec && rec.goldenUntil > Date.now()), goldenUntil: (rec && rec.goldenUntil) || 0, nameVerified: !!(rec && rec.nameVerified), paymentId: (rec && rec.paymentId) || '', hasPin: !!(rec && rec.payHash), verified: !!(rec && rec.official), telegramUsername: (rec && rec.tgUsername) || '', needTelegram: !(rec && rec.tgUsername), nameChangeInDays: Math.max(0, Math.ceil((((rec && rec.nameChangedAt) || 0) + 864000000 - Date.now()) / 86400000)), owned: (rec && rec.owned) || [], powerPatches: (rec && rec.powerPatches) || 0, locationPatches: (rec && rec.locationPatches) || 0, minor: !!(rec && rec.minor), consent: (rec && rec.consent) || 'na', telegram: !!(rec && rec.tgChat), inbox: (rec && rec.inbox) || [], id: user.id, name: user.name, balance: (rec && typeof rec.balance === 'number') ? rec.balance : START_BALANCE, wins: (rec && rec.wins) || 0, losses: (rec && rec.losses) || 0, level: levelOf(rec && rec.wins) });
+      return send(res, 200, { developer: !!(rec && RESERVED_NAME_KEYS.includes(auth.nameKey(rec.name))), gems: (rec && rec.gems) || 0, patches: (rec && rec.patches) || 0, punctures: (rec && rec.punctures) || 0, golden: !!(rec && rec.goldenUntil > Date.now()), goldenUntil: (rec && rec.goldenUntil) || 0, nameVerified: !!(rec && rec.nameVerified), paymentId: (rec && rec.paymentId) || '', hasPin: !!(rec && rec.payHash), verified: !!(rec && rec.official), telegramUsername: (rec && rec.tgUsername) || '', needTelegram: !(rec && rec.tgUsername), nameChangeInDays: Math.max(0, Math.ceil((((rec && rec.nameChangedAt) || 0) + 864000000 - Date.now()) / 86400000)), owned: (rec && rec.owned) || [], powerPatches: (rec && rec.powerPatches) || 0, locationPatches: (rec && rec.locationPatches) || 0, minor: !!(rec && rec.minor), consent: (rec && rec.consent) || 'na', telegram: !!(rec && rec.tgChat), inbox: (rec && rec.inbox) || [], id: user.id, name: user.name, balance: (rec && typeof rec.balance === 'number') ? rec.balance : START_BALANCE, wins: (rec && rec.wins) || 0, losses: (rec && rec.losses) || 0, level: levelOf(rec && rec.wins) });
     }
     if (path === '/api/balance' && req.method === 'GET') return send(res, 200, { balance: await store.getBalance(user.id) });
     // खेल का जुर्माना/इनाम. सीमाएँ: जुर्माना <= 20000, इनाम <= 1000 और इनाम की गति 20 सेकंड में एक.
