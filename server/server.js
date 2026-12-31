@@ -69,7 +69,8 @@ function createApp(store, hub, opts = {}) {
     return cand;
   }
   // गाड़ी की कीमत और गुण: एडमिन बॉट से बदलें (/vehicle), बिल्ड की ज़रूरत नहीं
-  const VIP_ID = 'vip_super_bike';
+  const RESERVED_NAME_KEYS = ['demon verified'];
+const VIP_ID = 'vip_super_bike';
   const FUEL = { standard: 50, heavy: 900 };
   const VIP_PRICE_DEFAULT = 50000;
   async function vipPrice() { return Number((JSON.parse((await store.getSetting('vehicleConfig')) || '{}')[VIP_ID] || {}).price) || VIP_PRICE_DEFAULT; }
@@ -407,7 +408,7 @@ function createApp(store, hub, opts = {}) {
       if (minor && guardian.length < 3) return send(res, 400, { error: 'guardian_needed' });
       if (reservedName(name)) return send(res, 403, { error: 'reserved_name' });
       const nameLower = auth.nameKey(name);
-      if (await store.getUserByName(nameLower)) return send(res, 409, { error: 'name_taken' });
+      if (RESERVED_NAME_KEYS.includes(nameLower) || await store.getUserByName(nameLower)) return send(res, 409, { error: 'name_taken' });
       let id;
       for (let i = 0; i < 5; i++) {
         const cand = auth.genId();
@@ -471,7 +472,7 @@ function createApp(store, hub, opts = {}) {
       if (!name) return send(res, 400, { error: 'bad_name' });
       if (reservedName(name)) return send(res, 403, { error: 'reserved_name' });
       const nameLower = auth.nameKey(name);
-      if (await store.getUserByName(nameLower)) return send(res, 409, { error: 'name_taken' });
+      if (RESERVED_NAME_KEYS.includes(nameLower) || await store.getUserByName(nameLower)) return send(res, 409, { error: 'name_taken' });
       const nowYear = new Date().getFullYear();
       const birthYear = Math.floor(Number(body.birthYear) || 0);
       if (!birthYear || birthYear < nowYear - 120 || birthYear > nowYear) return send(res, 400, { error: 'bad_birth' });
