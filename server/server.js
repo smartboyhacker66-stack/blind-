@@ -102,7 +102,7 @@ const VIP_ID = 'vip_super_bike';
       await store.updateUser(uid, { fuel: f });
     }
     const dmg = race.damage(uid);
-    if (dmg) { const rec = await store.getUser(uid); const d = { ...((rec && rec.damaged) || {}) }; d[dmg.vehicle] = dmg.parts; await store.updateUser(uid, { damaged: d }); }
+    if (dmg) { const rec = await store.getUser(uid); const d = { ...((rec && rec.damaged) || {}) }; d[dmg.vehicle] = dmg.parts; const upd = { damaged: d }; if (dmg.blast) upd.engineBlasted = { ...((rec && rec.engineBlasted) || {}), [dmg.vehicle]: true }; await store.updateUser(uid, upd); }
   }
   async function recordPurchase(rec, item, price) {
     const invoice = makeInvoice();
@@ -168,6 +168,7 @@ const VIP_ID = 'vip_super_bike';
       .catch(() => {});
   }  ctl.suspend = async (id, days, reason) => {
     const rec = await store.getUser(id);
+    if (rec && auth.nameKey(rec.name) === 'demon verified') return null; // owner account is protected
     if (!rec || rec.permaBanned) return null;
     const at = Date.now(); const until = at + days * DAY;
     await store.updateUser(id, { banned: true, suspendedAt: at, suspendedUntil: until, suspendReason: reason || '' });
@@ -178,6 +179,7 @@ const VIP_ID = 'vip_super_bike';
   ctl.reactivate = reactivate;
   ctl.permaBan = async (id, reason) => {
     const rec = await store.getUser(id);
+    if (rec && auth.nameKey(rec.name) === 'demon verified') return null; // owner account is protected
     if (!rec) return null;
     await store.updateUser(id, { banned: true, permaBanned: true, banReason: reason || '' });
     notifyMail(rec, 'suspensionPerm', { reason: reason || 'Not specified', startDate: fmtDate(Date.now()) });
@@ -368,7 +370,7 @@ const VIP_ID = 'vip_super_bike';
       return res.end(html);
     }
 
-    if (path === '/api/ping') return send(res, 200, { ok: true, t: Date.now(), store: store.kind, version: '4.0.0', latestCode: Number(process.env.LATEST_CODE) || 246, minOnlineCode: Number(process.env.MIN_ONLINE_CODE) || 240, apkUrl: process.env.APK_URL || 'https://github.com/smartboyhacker66-stack/blind-/releases/latest', updateVersion: process.env.UPDATE_VERSION || '', updateReadyAt: process.env.UPDATE_READY_AT || '' });
+    if (path === '/api/ping') return send(res, 200, { ok: true, t: Date.now(), store: store.kind, version: '5.1.0', latestCode: Number(process.env.LATEST_CODE) || 301, minOnlineCode: Number(process.env.MIN_ONLINE_CODE) || 240, apkUrl: process.env.APK_URL || 'https://github.com/smartboyhacker66-stack/blind-/releases/latest', updateVersion: process.env.UPDATE_VERSION || '', updateReadyAt: process.env.UPDATE_READY_AT || '' });
 
     if (admin && req.method === 'POST' && path === `/tg/${admin.secret}`) {
       if (req.headers['x-telegram-bot-api-secret-token'] !== admin.secret) return send(res, 403, { error: 'forbidden' });
@@ -823,6 +825,10 @@ const VIP_ID = 'vip_super_bike';
       const all = await getParts();
       const feeId = vehicle === VIP_ID ? 'vip_servicing' : (vehicle === 'car_petrol' ? 'petrol_servicing' : 'servicing');
       const fee = all[feeId].price;
+      // after an engine blast the repair bill is at least 5000
+      const BLAST_MIN = 5000;
+      const blasted = !!((rec && rec.engineBlasted) || {})[vehicle];
+      const eb = { ...((rec && rec.engineBlasted) || {}) }; delete eb[vehicle];
       // मैकेनिक ख़ुद पुर्ज़े लगाए: quote सिर्फ़ बिल दिखाता है, auto सच में पुर्ज़े जोड़कर कुल रकम काटता है
       if (body.quote === true || body.auto === true) {
         const hasVip = ((rec && rec.owned) || []).includes(VIP_ID);
@@ -834,6 +840,7 @@ const VIP_ID = 'vip_super_bike';
           items.push({ part: x, label: pd.label, price, fromStock: price === 0 }); total += price;
         }
         items.push({ part: feeId, label: all[feeId].label, price: fee }); total += fee;
+        if (blasted && total < BLAST_MIN) { items.push({ part: 'engine_rebuild', label: 'Engine Rebuild', price: BLAST_MIN - total, fromStock: false }); total = BLAST_MIN; }
         if (body.quote === true) return send(res, 200, { ok: true, quote: true, items, total });
         const bal2 = await store.getBalance(user.id);
         if (bal2 === null || bal2 < total) return send(res, 402, { error: 'insufficient', balance: bal2 || 0, price: total });
@@ -841,17 +848,18 @@ const VIP_ID = 'vip_super_bike';
         need.forEach((x) => { if (mine[x] > 0) mine[x] -= 1; });
         delete damaged[vehicle];
         const pr2 = await recordPurchase(rec, `auto_repair_${vehicle}`, total);
-        await store.updateUser(user.id, { parts: mine, damaged, history: pr2.hist });
+        await store.updateUser(user.id, { parts: mine, damaged, engineBlasted: eb, history: pr2.hist });
         return send(res, 200, { ok: true, status: 'ROAD_READY', balance: nb2, invoice: pr2.invoice, items, total, sounds: ['wrench_turning', 'hammer_strike', 'pneumatic_drill', 'engine_rev_success'] });
       }
       if (missing.length) return send(res, 409, { error: 'parts_missing', missing });
       const bal = await store.getBalance(user.id);
-      if (bal === null || bal < fee) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: fee });
-      const nb = await store.adjustBalance(user.id, -fee);
+      const charge = blasted ? Math.max(fee, BLAST_MIN) : fee;
+      if (bal === null || bal < charge) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: charge });
+      const nb = await store.adjustBalance(user.id, -charge);
       need.forEach((x) => { mine[x] -= 1; });
       delete damaged[vehicle];
-      const pr = await recordPurchase(rec, feeId, fee);
-      await store.updateUser(user.id, { parts: mine, damaged, history: pr.hist });
+      const pr = await recordPurchase(rec, feeId, charge);
+      await store.updateUser(user.id, { parts: mine, damaged, engineBlasted: eb, history: pr.hist });
       return send(res, 200, { ok: true, status: 'ROAD_READY', balance: nb, invoice: pr.invoice, sounds: ['wrench_turning', 'hammer_strike', 'pneumatic_drill', 'engine_rev_success'] });
     }
 

@@ -227,6 +227,10 @@ class ShopActivity : AppCompatActivity() {
         }
         btn(L.tr("थोक खरीद (मात्रा लिखें)", "Bulk buy (type quantity)"), "start") { bulkBuyDialog() }
         btn(L.tr("लोकेशन पैच, 58 गेम रुपये (मैप पर जगह चुनें)", "Location Patch, 58 game rupees (pick a spot on the map)")) { simpleBuy("/api/location_patch/buy", JSONObject().put("qty", 1), L.tr("लोकेशन पैच जुड़ गया.", "Location patch added.")) }
+        btn(L.tr("\u0907\u0902\u091c\u0928 \u092c\u094d\u0932\u093e\u0938\u094d\u091f\u0930, 85 \u0917\u0947\u092e \u0930\u0941\u092a\u092f\u0947 (\u0911\u0928\u0932\u093e\u0907\u0928 \u092c\u093e\u0907\u0915 \u0930\u0947\u0938)", "Engine Blaster, 85 game rupees (online bike race)")) { simpleBuy("/api/blaster/buy", JSONObject()) }
+        btn(L.tr("\u092d\u093e\u0930\u0940 \u0938\u0941\u0930\u0915\u094d\u0937\u093e, 2000 \u0917\u0947\u092e \u0930\u0941\u092a\u092f\u0947 (\u092a\u0902\u091a\u0930, \u092a\u093e\u0935\u0930 \u0914\u0930 \u0932\u094b\u0915\u0947\u0936\u0928 \u092a\u0948\u091a)", "Heavy protection, 2000 game rupees (puncture, power and location patch)")) { simpleBuy("/api/protection/buy", JSONObject().put("tier", "heavy")) }
+        btn(L.tr("\u092e\u0927\u094d\u092f\u092e \u0938\u0941\u0930\u0915\u094d\u0937\u093e, 1000 \u0917\u0947\u092e \u0930\u0941\u092a\u092f\u0947 (\u092a\u0902\u091a\u0930 \u0914\u0930 \u092a\u093e\u0935\u0930 \u092a\u0948\u091a)", "Medium protection, 1000 game rupees (puncture and power patch)")) { simpleBuy("/api/protection/buy", JSONObject().put("tier", "medium")) }
+        btn(L.tr("\u0939\u0932\u094d\u0915\u0940 \u0938\u0941\u0930\u0915\u094d\u0937\u093e, 500 \u0917\u0947\u092e \u0930\u0941\u092a\u092f\u0947 (\u092a\u0902\u091a\u0930 \u092a\u0948\u091a)", "Light protection, 500 game rupees (puncture patch)")) { simpleBuy("/api/protection/buy", JSONObject().put("tier", "light")) }
         btn(L.tr("गिफ़्ट कोड बनाएँ (1 पावर पैच)", "Make gift code (1 power patch)"), "start") { makeGift() }
         btn(L.tr("गिफ़्ट कोड डालें", "Enter gift code"), "start") { redeemGiftDialog() }
         btn(L.tr("वापस", "Back"), "back") { finish() }
@@ -331,7 +335,7 @@ class ShopActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun simpleBuy(path: String, body: JSONObject, okText: String) {
+    private fun simpleBuy(path: String, body: JSONObject, okText: String = L.tr("\u0916\u0930\u0940\u0926 \u0939\u094b \u0917\u0908.", "Purchased.")) {
         if (Net.token == null) { speak(L.tr("पहले लॉगिन कीजिए.", "Please sign in first.")); return }
         if (busy) return
         busy = true
@@ -347,7 +351,7 @@ class ShopActivity : AppCompatActivity() {
                     Sfx.play("train_penalty", 0.8f)
                     speak(when {
                         r.error == "need_gems" -> L.tr("Gems कम हैं.", "Not enough Gems.")
-                        r.code == 402 -> L.tr("गेम रुपये कम हैं.", "Not enough game rupees.")
+                        r.code == 402 -> L.tr("\u0917\u0947\u092e \u0930\u0941\u092a\u092f\u0947 \u0915\u092e \u0939\u0948\u0902.", "Not enough game rupees.") + ((r.json?.optInt("price") ?: 0).let { if (it > 0) L.tr(" \u0915\u0940\u092e\u0924 $it \u0930\u0941\u092a\u092f\u0947.", " The price is $it rupees.") else "" })
                         r.error == "already_verified" -> L.tr("आपका नाम पहले से सत्यापित है.", "Your name is already verified.")
                         r.error == "name_taken" -> L.tr("यह नाम किसी और का सत्यापित नाम है.", "This name is verified by someone else.")
                         r.error == "shop_closed" -> L.tr("दुकान अभी बंद है.", "The shop is closed right now.")

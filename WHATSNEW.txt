@@ -1,3 +1,12 @@
+Blind Hub 5.1.0 - Release Notes
+
+- Shop: Engine Blaster and three protection packs for the online bike race.
+- Repairs after an engine blast now cost at least 5000 game rupees.
+- Additional administrators with secure, randomly generated logins.
+- Stronger protection for the owner account.
+
+Developer: Blind Indian Tech Support
+
 Blind Hub 4.0.0 - Release Notes
 
 Luxury Bus
