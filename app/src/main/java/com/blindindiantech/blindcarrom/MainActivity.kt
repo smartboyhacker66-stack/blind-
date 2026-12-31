@@ -127,6 +127,8 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<Button>(R.id.btnTowTruck).setOnClickListener {
             startActivity(android.content.Intent(this, TowTruckActivity::class.java))
+        findViewById<Button>(R.id.btnTaxi).setOnClickListener {
+            startActivity(android.content.Intent(this, TaxiActivity::class.java))
         }
         findViewById<Button>(R.id.btnMore).setOnClickListener {
             Fx.press(this, "settings")

@@ -50,6 +50,11 @@
         <activity android:name=".TowTruckActivity" android:exported="false" android:screenOrientation="portrait" />
 
         <activity
+            android:name=".TaxiActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
             android:name=".RoadActivity"
             android:exported="false"
             android:screenOrientation="portrait" />
