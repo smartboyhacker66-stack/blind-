@@ -109,7 +109,7 @@ function createApp(store, hub, opts = {}) {
     const hist = [...prev, { item, price, at: Date.now(), invoice }].slice(-100);
     return { invoice, hist };
   }
-  const PART_DEFAULTS = { tire_set: { price: 100, label: 'Tire Set' }, brake_pads: { price: 150, label: 'Brake Pads' }, standard_suspension: { price: 250, label: 'Standard Suspension' }, servicing: { price: 150, label: 'Servicing' }, hp_suspension: { price: 5000, label: 'High-Performance Suspension', vip: true }, titanium_exhaust: { price: 4000, label: 'Titanium Exhaust', vip: true }, alloy_wheel: { price: 3500, label: 'Super Alloy Wheel', vip: true }, nitro_head: { price: 8000, label: 'Turbo Nitro Engine Head', vip: true }, vip_servicing: { price: 2500, label: 'VIP Servicing', vip: true }, petrol_servicing: { price: 12500, label: 'Petrol Car Servicing (5x VIP)', vip: true } };
+  const PART_DEFAULTS = { tire_set: { price: 100, label: 'Tire Set' }, brake_pads: { price: 150, label: 'Brake Pads' }, standard_suspension: { price: 250, label: 'Standard Suspension' }, servicing: { price: 150, label: 'Servicing' }, hp_suspension: { price: 5000, label: 'High-Performance Suspension', vip: true }, titanium_exhaust: { price: 4000, label: 'Titanium Exhaust', vip: true }, alloy_wheel: { price: 3500, label: 'Super Alloy Wheel', vip: true }, nitro_head: { price: 8000, label: 'Turbo Nitro Engine Head', vip: true }, vip_servicing: { price: 2500, label: 'VIP Servicing', vip: true }, petrol_servicing: { price: 10000, label: 'VIP Car Servicing (4x VIP bike)', vip: true } };
   async function getParts() {
     const cfg = JSON.parse((await store.getSetting('partsConfig')) || '{}'); const out = {};
     for (const [k, v] of Object.entries(PART_DEFAULTS)) out[k] = { ...v, ...(cfg[k] || {}) };

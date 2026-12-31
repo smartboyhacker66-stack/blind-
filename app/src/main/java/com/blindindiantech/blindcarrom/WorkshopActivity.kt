@@ -83,7 +83,7 @@ class WorkshopActivity : AppCompatActivity() {
         "bike_nimble" to ("निम्बल बाइक" to "Nimble bike"), "bike_sprint" to ("स्प्रिंट बाइक" to "Sprint bike"),
         "bike_cruiser" to ("क्रूज़र बाइक" to "Cruiser bike"), "car_sedan" to ("सेडान कार" to "Sedan car"),
         "car_sport" to ("स्पोर्ट कार" to "Sport car"), "car_heavy" to ("भारी कार" to "Heavy car"),
-        "vip_super_bike" to ("VIP सुपर बाइक" to "VIP super bike")
+        "car_petrol" to ("VIP कार" to "VIP car"), "vip_super_bike" to ("VIP सुपर बाइक" to "VIP super bike")
     )
     private var fuel: JSONObject = JSONObject()
     private val FUEL_PRICE_STD = 50
