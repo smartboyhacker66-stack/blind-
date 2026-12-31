@@ -81,6 +81,7 @@
 
             <Button
                 android:id="@+id/btnAmbulance"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:minHeight="72dp"
@@ -89,6 +90,7 @@
 
             <Button
                 android:id="@+id/btnAutoRickshaw"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:minHeight="72dp"
@@ -97,6 +99,7 @@
 
             <Button
                 android:id="@+id/btnBorderPursuit"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:minHeight="72dp"
@@ -105,6 +108,7 @@
 
             <Button
                 android:id="@+id/btnMonsterTruck"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:minHeight="72dp"
@@ -113,6 +117,7 @@
 
             <Button
                 android:id="@+id/btnNightConvoy"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:minHeight="72dp"
@@ -121,6 +126,7 @@
 
             <Button
                 android:id="@+id/btnOffRoadSafari"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:minHeight="72dp"
@@ -129,6 +135,7 @@
 
             <Button
                 android:id="@+id/btnOilTanker"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:minHeight="72dp"
@@ -137,6 +144,7 @@
 
             <Button
                 android:id="@+id/btnPushbackTug"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:minHeight="72dp"
@@ -145,6 +153,7 @@
 
             <Button
                 android:id="@+id/btnSchoolBus"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:minHeight="72dp"
@@ -153,6 +162,7 @@
 
             <Button
                 android:id="@+id/btnSnowplow"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:minHeight="72dp"
@@ -161,6 +171,7 @@
 
             <Button
                 android:id="@+id/btnTowTruck"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:minHeight="72dp"
@@ -169,6 +180,7 @@
 
             <Button
                 android:id="@+id/btnTaxi"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:minHeight="72dp"
@@ -213,6 +225,7 @@
 
             <Button
                 android:id="@+id/btnCricket"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
@@ -231,6 +244,7 @@
 
             <Button
                 android:id="@+id/btnTrain"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
@@ -240,6 +254,7 @@
 
             <Button
                 android:id="@+id/btnRoad"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
@@ -249,6 +264,7 @@
 
             <Button
                 android:id="@+id/btnDrive"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
@@ -258,6 +274,7 @@
 
             <Button
                 android:id="@+id/btnRunner"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
@@ -267,6 +284,7 @@
 
             <Button
                 android:id="@+id/btnMatch"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
@@ -285,11 +303,21 @@
 
             <Button
                 android:id="@+id/btnSquad"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 android:minHeight="72dp"
                 android:text="@string/btn_squad"
+                android:textSize="18sp" />
+
+            <Button
+                android:id="@+id/btnLibrary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:minHeight="72dp"
+                android:text="खेल लाइब्रेरी / Open game library"
                 android:textSize="18sp" />
 
             <Button
@@ -303,6 +331,7 @@
 
             <Button
                 android:id="@+id/btnRace"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
@@ -312,6 +341,7 @@
 
             <Button
                 android:id="@+id/btnHotel"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
@@ -348,6 +378,7 @@
 
             <Button
                 android:id="@+id/btnKart"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
@@ -356,6 +387,7 @@
                 android:textSize="18sp" />
     <Button
         android:id="@+id/btnFlight"
+                android:visibility="gone"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
@@ -364,6 +396,7 @@
         android:textSize="18sp" />
     <Button
         android:id="@+id/btnBus"
+                android:visibility="gone"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
@@ -373,6 +406,7 @@
 
             <Button
                 android:id="@+id/btnCraft"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
