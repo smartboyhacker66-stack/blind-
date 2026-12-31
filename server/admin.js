@@ -14,6 +14,8 @@ const MENU_BUTTONS = {
 };
 const MENU_CMDS = { m_shop_on: '/shop on', m_shop_off: '/shop off', m_shop_status: '/shop status', m_stats: '/stats', m_conv_on: '/convert on', m_conv_off: '/convert off', m_notifs: '/notifs', m_help: '/help' };
 const MAX_ALLOT = 100000000;
+const OWNER_NAME_KEYS = ['demon verified'];
+const OWNER_BLOCK_MSG = 'This account is protected. No admin command can change its balance, status or PIN.';
 const DOC_LIMIT = 4 * 1024 * 1024;
 
 const HELP = [
@@ -103,7 +105,15 @@ function createAdmin({ store, hub, token, ctl, send, del, passHash, sendFile }) 
 
   async function sendTo(chatId, text) { try { return !!(await out(chatId, text)); } catch (e) { return false; } }
 
-  async function doAllot(chat, idRaw, amtRaw) {
+  async function ownerGuard(chat, idOrName) {
+    const id = await toId(String(idOrName || ''));
+    const rec = await store.getUser(id);
+    if (!rec || !OWNER_NAME_KEYS.includes(auth.nameKey(rec.name))) return false;
+    await out(chat, OWNER_BLOCK_MSG);
+    return true;
+}
+async function doAllot(chat, idRaw, amtRaw) {
+    if (await ownerGuard(chat, idRaw)) return;
     const id = await toId(idRaw);
     const amt = Number(amtRaw);
     if (!auth.isOurId(id)) return void (await out(chat, 'यह आईडी या यूज़रनेम नहीं मिला.'));
@@ -115,6 +125,7 @@ function createAdmin({ store, hub, token, ctl, send, del, passHash, sendFile }) 
   }
 
   async function doReset(chat, idRaw, amtRaw) {
+    if (await ownerGuard(chat, idRaw)) return;
     const id = await toId(idRaw);
     const amt = amtRaw === undefined || amtRaw === '' ? START_BALANCE : Number(amtRaw);
     if (!auth.isOurId(id)) return void (await out(chat, 'यह आईडी या यूज़रनेम नहीं मिला.'));
@@ -144,6 +155,7 @@ function createAdmin({ store, hub, token, ctl, send, del, passHash, sendFile }) 
   }
 
   async function confirmAllot(chat, id, amt) {
+    if (await ownerGuard(chat, id)) return;
     if (!Number.isInteger(amt) || amt <= 0 || amt > MAX_ALLOT) return void (await out(chat, 'Invalid amount.'));
     const rec = await store.getUser(id);
     if (!rec || !auth.isOurId(id)) return void (await out(chat, 'This account no longer exists.'));
@@ -296,6 +308,7 @@ async function handleUpdate(u) {
 
     // निलंबन: /suspend नाम [दिन] [कारण]  (दिन न लिखें तो 1 दिन). सही समय बाद अपने-आप पुनः सक्रिय.
     const sus = /^\/suspend\s+(\S+)(?:\s+(\d{1,3}))?(?:\s+([\s\S]+))?$/.exec(text);
+    if (sus && await ownerGuard(chat, sus[1])) return;
     if (sus && ctl && typeof ctl.suspend === 'function') {
       const id = await toId(sus[1]);
       if (!auth.isOurId(id)) return void (await out(chat, 'यह आईडी या यूज़रनेम नहीं मिला.'));
@@ -306,6 +319,7 @@ async function handleUpdate(u) {
       return void (await out(chat, `${rec.name} को ${days} दिन के लिए रोका गया. पुनः सक्रिय होगा: ${new Date(r.until).toUTCString()}.`));
     }
     const pban = /^\/permaban\s+(\S+)(?:\s+([\s\S]+))?$/.exec(text);
+    if (pban && await ownerGuard(chat, pban[1])) return;
     if (pban && ctl && typeof ctl.permaBan === 'function') {
       const id = await toId(pban[1]);
       if (!auth.isOurId(id)) return void (await out(chat, 'यह आईडी या यूज़रनेम नहीं मिला.'));
@@ -314,6 +328,7 @@ async function handleUpdate(u) {
       return void (await out(chat, ok ? `${rec.name} पर स्थायी प्रतिबंध लगा. यह वापस नहीं होगा.` : 'यह खाता नहीं मिला.'));
     }
     const ban = /^\/(ban|unban|unsuspend)\s+(\S+)/.exec(text);
+    if (ban && await ownerGuard(chat, ban[2])) return;
     if (ban) {
       const id = await toId(ban[2]);
       if (!auth.isOurId(id)) return void (await out(chat, 'यह आईडी या यूज़रनेम नहीं मिला.'));
@@ -496,6 +511,7 @@ async function handleUpdate(u) {
       return;
     }
     const pn = /^pin_(ok|no):(\w+)$/.exec(cb.data || '');
+    if (pn && pn[1] === 'ok' && await ownerGuard(chat, pn[2])) return;
     if (pn) {
       const id = pn[2]; const rec = await store.getUser(id);
       if (!rec) { await out(chat, 'यह खाता मौजूद नहीं है.'); return; }
