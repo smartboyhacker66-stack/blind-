@@ -356,6 +356,7 @@ private fun say(text: String, flush: Boolean = true) {
         button(L.tr("पंचर पैच इस्तेमाल करें", "Use Puncture Patch"), "shoot") { pickPunctureTarget() }
         button(L.tr("पावर पैच इस्तेमाल करें", "Use Power Patch"), "shoot") { pickPowerPatchTarget() }
         button(L.tr("लोकेशन पैच लगाएँ", "Use Location Patch"), "shoot") { pickLocationPatch() }
+        button(L.tr("\u0907\u0902\u091C\u0928 \u092C\u094D\u0932\u093E\u0938\u094D\u091F\u0930 \u0907\u0938\u094D\u0924\u0947\u092E\u093E\u0932 \u0915\u0930\u0947\u0902", "Use Engine Blaster"), "shoot") { pickLocationPatch(true) }
         button(L.tr("स्थिति सुनें", "Hear status"), "info") { say(statusView?.text?.toString() ?: "", true) }
         button(L.tr("रेस छोड़ें", "Leave the race"), "exit") { leaveAndClose() }
         pollLoop()
@@ -380,7 +381,7 @@ private fun say(text: String, flush: Boolean = true) {
             .show()
     }
 
-    private fun pickLocationPatch() {
+    private fun pickLocationPatch(blaster: Boolean = false) {
         if (lastOthers.isEmpty()) { say(L.tr("अभी कोई दूसरा खिलाड़ी रेस में नहीं है.", "No other player is in the race right now."), false); return }
         val len = lenM()
         val spots = arrayOf<CharSequence>(L.tr("फ़िनिश लाइन से 5 मीटर पहले", "5 m before the finish"), L.tr("रेस के बीच में", "Middle of the race"), L.tr("शुरू से 500 मीटर", "500 m from the start"))
@@ -392,7 +393,7 @@ private fun say(text: String, flush: Boolean = true) {
                 androidx.appcompat.app.AlertDialog.Builder(this)
                     .setTitle(L.tr("कहाँ?", "Where?"))
                     .setItems(spots) { _, k ->
-                        Net.bg({ Net.call("POST", "/api/race/locpatch", JSONObject().put("target", nm).put("at", posFor[k])) }, { r ->
+                        Net.bg({ Net.call("POST", "/api/race/locpatch", JSONObject().put("target", nm).put("at", posFor[k]).put("item", if (blaster) "blaster" else "patch")) }, { r ->
                             if (!destroyed) say(when {
                                 r.ok -> L.tr("लोकेशन पैच लग गया.", "Location patch placed.")
                                 r.error == "no_location_patch" -> L.tr("आपके पास लोकेशन पैच नहीं है.", "You have no location patch.")
