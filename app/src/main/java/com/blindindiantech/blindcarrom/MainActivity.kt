@@ -62,6 +62,7 @@ class MainActivity : AppCompatActivity() {
                 showSuspendScreen(until, reason)
             } else if (r.ok) {
                 prefs.edit().putBoolean("banned_cached", false).remove("suspended_until").apply()
+                if (r.json?.optBoolean("developer") == true) showDevBadge(r.json?.optString("name") ?: "")
             }
         }
         findViewById<Button>(R.id.btnBus).text = L.tr("लक्ज़री बस: मुंबई से दिल्ली", "Luxury Bus: Mumbai to Delhi")
@@ -599,5 +600,15 @@ findViewById<Button>(R.id.btnDelAccount).setOnClickListener {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
+    }
+    private fun showDevBadge(name: String) {
+        val parent = findViewById<android.widget.Button>(R.id.btnBus).parent as? android.view.ViewGroup ?: return
+        if (parent.findViewWithTag<android.view.View>("devbadge") != null) return
+        val tv = android.widget.TextView(this)
+        tv.tag = "devbadge"
+        tv.text = if (name.isEmpty()) "Developer" else "$name, Developer"
+        tv.textSize = 20f
+        tv.setPadding(16, 16, 16, 16)
+        parent.addView(tv, 0)
     }
 }

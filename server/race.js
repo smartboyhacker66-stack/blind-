@@ -252,7 +252,7 @@ class Race {
     const p = room.players.find((x) => x.id === userId);
     if (!p || !p.crashed || p.damageTaken) return null;
     p.damageTaken = true;
-    return { vehicle: p.vehicle, parts: p.destroyed };
+    return { vehicle: p.vehicle, parts: p.destroyed, blast: !!p.blasted };
   }
 
   cleanup(now = this.now()) {
@@ -287,7 +287,7 @@ class Race {
           else if (t >= pp.nextAt) {
             if (pp.mode === 'puncture') { p.punctureUntil = t + PUNCTURE_MS; pp.nextAt = t + PUNCTURE_MS + PUNCTURE_GAP_MS; this._ev(room, 'puncture', pp.owner, { to: p.id }); }
             else if (VEHICLES[p.vehicle] && VEHICLES[p.vehicle].engineBlast) {
-              if (!p.crashed) { p.crashed = true; p.left = true; p.v = 0; p.destroyed = PARTS.slice(); this._ev(room, 'engine_blast', pp.owner, { to: p.id, parts: PARTS.slice() }); }
+              if (!p.crashed) { p.crashed = true; p.left = true; p.v = 0; p.blasted = true; p.destroyed = PARTS.slice(); this._ev(room, 'engine_blast', pp.owner, { to: p.id, parts: PARTS.slice() }); }
               pp.nextAt = Infinity;
             }
             else {
@@ -337,7 +337,7 @@ class Race {
           if (mn.done) continue;
           const tp = room.players.find((x) => x.id === mn.target);
           if (!tp || tp.finished || tp.left) { mn.done = true; continue; }
-          if (tp.pos >= mn.pos) { mn.done = true; const behind = room.players.filter((x) => x.id !== tp.id && !x.left && !x.finished && x.pos < tp.pos).sort((a, b) => b.pos - a.pos)[0]; if (behind && !(VEHICLES[behind.vehicle] && VEHICLES[behind.vehicle].noPuncture)) behind.punctureUntil = now + PUNCTURE_MS; tp.crashed = true; tp.left = true; tp.v = 0; tp.destroyed = PARTS.slice(); this._ev(room, 'engine_blast', mn.owner, { to: tp.id, parts: PARTS.slice() }); }
+          if (tp.pos >= mn.pos) { mn.done = true; const behind = room.players.filter((x) => x.id !== tp.id && !x.left && !x.finished && x.pos < tp.pos).sort((a, b) => b.pos - a.pos)[0]; if (behind && !(VEHICLES[behind.vehicle] && VEHICLES[behind.vehicle].noPuncture)) behind.punctureUntil = now + PUNCTURE_MS; tp.crashed = true; tp.left = true; tp.v = 0; tp.blasted = true; tp.destroyed = PARTS.slice(); this._ev(room, 'engine_blast', mn.owner, { to: tp.id, parts: PARTS.slice() }); }
         }
       }
       if (room.accidents && room.accidents.length) {

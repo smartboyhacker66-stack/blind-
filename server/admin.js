@@ -173,6 +173,52 @@ async function doAllot(chat, idRaw, amtRaw) {
     const lines = ledger.map((e) => `${String(e.at).slice(0, 16).replace('T', ' ')} | ${e.name} | +${e.amount} | balance ${e.newBalance}`);
     return void (await out(chat, 'Last transactions:\n' + lines.join('\n'), KEYBOARD));
   }
+  // ---- additional admins: the owner issues random credentials, an admin logs in with them ----
+  const staffFails = new Map();
+  async function staffList() { try { return JSON.parse((await store.getSetting('subAdmins')) || '[]'); } catch (e) { return []; } }
+  const saveStaff = (list) => store.setSetting('subAdmins', JSON.stringify(list));
+  async function isStaff(chat) { return (await staffList()).some((a) => a.chat === String(chat)); }
+
+  async function adminLogin(chat, id, pw) {
+    const now = Date.now(); const f = staffFails.get(String(chat)) || { n: 0, until: 0 };
+    if (f.until > now) return out(chat, 'बहुत गलत कोशिशें. 10 मिनट बाद आज़माएँ.');
+    if (!id || !pw) return out(chat, 'ऐसे लिखें: /adminlogin ID पासवर्ड');
+    const list = await staffList(); const a = list.find((x) => x.id === id);
+    let good = false;
+    try { good = !!a && auth.verifyPassword(pw, a.salt, a.hash); } catch (e) { good = false; }
+    if (!good) {
+      f.n += 1; if (f.n >= 5) { f.n = 0; f.until = now + 600000; }
+      staffFails.set(String(chat), f);
+      return out(chat, 'ID या पासवर्ड गलत है.');
+    }
+    staffFails.delete(String(chat)); a.chat = String(chat); await saveStaff(list);
+    await notifyAdmin(`एक एडमिन लॉगिन हुआ: ${a.id.slice(0, 6)}`);
+    return out(chat, 'लॉगिन हो गया. आप अब एडमिन हैं. आदेशों के लिए /help भेजें.');
+  }
+
+  async function ownerStaffCommand(chat, text) {
+    if (/^\/issuecredentials(@\w+)?\s*$/.test(text)) {
+      const id = crypto.randomBytes(33).toString('base64url'); const pw = crypto.randomBytes(12).toString('base64url');
+      const h = auth.hashPassword(pw);
+      const list = await staffList(); list.push({ id, salt: h.salt, hash: h.hash, chat: null, at: Date.now() }); await saveStaff(list);
+      await out(chat, `नया एडमिन बना. ID: ${id}\n\nपासवर्ड: ${pw}\n\nयह पूरी पंक्ति एडमिन को दें, वह इसे बॉट को भेजेगा:\n/adminlogin ${id} ${pw}`);
+      return true;
+    }
+    if (/^\/admins(@\w+)?\s*$/.test(text)) {
+      const list = await staffList();
+      await out(chat, list.length ? list.map((a, i) => `${i + 1}. ${a.id.slice(0, 6)} ${a.chat ? 'लॉगिन है' : 'अभी लॉगिन नहीं'}`).join('\n') + '\nहटाने के लिए: /revokeadmin नंबर' : 'कोई और एडमिन नहीं है.');
+      return true;
+    }
+    const rv = /^\/revokeadmin(@\w+)?\s+(\d+)\s*$/.exec(text);
+    if (rv) {
+      const list = await staffList(); const i = Number(rv[2]) - 1;
+      if (!list[i]) { await out(chat, 'इस नंबर का एडमिन नहीं है. /admins देखें.'); return true; }
+      list.splice(i, 1); await saveStaff(list); await out(chat, 'एडमिन हटा दिया गया.');
+      return true;
+    }
+    return false;
+  }
+
 async function handleUpdate(u) {
     if (u && u.callback_query) return handleCallback(u.callback_query);
     const m = u && u.message;
@@ -180,6 +226,8 @@ async function handleUpdate(u) {
     const chat = m.chat.id;
     const text = m.text.trim();
     const admin = await getAdmin();
+    const al = /^\/adminlogin(?:@\w+)?(?:\s+(\S+)(?:\s+(\S+))?)?\s*$/.exec(text);
+    if (al) { await remove(chat, m.message_id); return void (await adminLogin(chat, al[1], al[2])); }
 
     // खिलाड़ी का Telegram जोड़ना: /link कोड, या ऐप के लिंक से /start link_कोड
     const lk = /^\/(?:link|start)\s+(?:link_)?([A-Za-z0-9]{6})\s*$/.exec(text);
@@ -239,7 +287,11 @@ async function handleUpdate(u) {
       return;
     }
 
-    if (!admin || String(admin) !== String(chat)) return;
+    if (!admin) return;
+    const isOwner = String(admin) === String(chat);
+    if (!isOwner && !(await isStaff(chat))) return;
+    if (isOwner && await ownerStaffCommand(chat, text)) return;
+    if (!isOwner && /^\/(release|issuecredentials|revokeadmin|admins)\b/.test(text)) return void (await out(chat, 'यह आदेश सिर्फ़ मालिक के लिए है.'));
 
     // बटन वाला तरीक़ा: पहले बटन, फिर अगले संदेश में आईडी (और रकम)
     if (text === 'Allot Money') { pendingOp.set(String(chat), 'allot'); return void (await out(chat, 'ऐसे भेजिए: आईडी रकम\nउदाहरण: abcdefghijklmnop 5000', KEYBOARD)); }
@@ -455,7 +507,7 @@ async function handleUpdate(u) {
   async function handleCallback(cb) {
     const admin = await getAdmin();
     const chat = cb.message && cb.message.chat && cb.message.chat.id;
-    if (!admin || String(admin) !== String(chat)) return;
+    if (!admin || (String(admin) !== String(chat) && !(await isStaff(chat)))) return;
     const cc = /^c_(ok|no):(\w+)$/.exec(cb.data || '');
     if (cc) {
       const id = cc[2];
