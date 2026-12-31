@@ -337,7 +337,7 @@ class Race {
           if (mn.done) continue;
           const tp = room.players.find((x) => x.id === mn.target);
           if (!tp || tp.finished || tp.left) { mn.done = true; continue; }
-          if (tp.pos >= mn.pos) { mn.done = true; tp.crashed = true; tp.left = true; tp.v = 0; tp.destroyed = PARTS.slice(); this._ev(room, 'engine_blast', mn.owner, { to: tp.id, parts: PARTS.slice() }); }
+          if (tp.pos >= mn.pos) { mn.done = true; const behind = room.players.filter((x) => x.id !== tp.id && !x.left && !x.finished && x.pos < tp.pos).sort((a, b) => b.pos - a.pos)[0]; if (behind && !(VEHICLES[behind.vehicle] && VEHICLES[behind.vehicle].noPuncture)) behind.punctureUntil = now + PUNCTURE_MS; tp.crashed = true; tp.left = true; tp.v = 0; tp.destroyed = PARTS.slice(); this._ev(room, 'engine_blast', mn.owner, { to: tp.id, parts: PARTS.slice() }); }
         }
       }
       if (room.accidents && room.accidents.length) {

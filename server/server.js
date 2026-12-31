@@ -1016,11 +1016,12 @@ const VIP_ID = 'vip_super_bike';
     }
     if (path === '/api/race/locpatch' && req.method === 'POST') {
       const rec = await store.getUser(user.id);
-      if (!rec || !(rec.locationPatches > 0)) return send(res, 403, { error: 'no_location_patch' });
+      const useBlaster = body.item === 'blaster';
+      if (!rec || !(useBlaster ? rec.blasters > 0 : rec.locationPatches > 0)) return send(res, 403, { error: useBlaster ? 'no_blaster' : 'no_location_patch' });
       const r = race.locationPatch(user.id, body.target, body.at);
       if (r.error) return send(res, r.error === 'no_target' ? 404 : 409, { error: r.error });
-      await store.updateUser(user.id, { locationPatches: rec.locationPatches - 1 });
-      return send(res, 200, { ok: true, pos: r.pos, left: rec.locationPatches - 1 });
+      await store.updateUser(user.id, useBlaster ? { blasters: rec.blasters - 1 } : { locationPatches: rec.locationPatches - 1 });
+      return send(res, 200, { ok: true, pos: r.pos, left: useBlaster ? rec.blasters - 1 : rec.locationPatches - 1 });
     }
     if (path === '/api/power_patch/buy' && req.method === 'POST') {
       const qty = Math.max(1, Math.min(5, Math.floor(Number(body.qty) || 1)));
