@@ -27,6 +27,28 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".AmbulanceRescueActivity" android:exported="false" android:screenOrientation="portrait" />
+
+        <activity android:name=".AutoRickshawActivity" android:exported="false" android:screenOrientation="portrait" />
+
+        <activity android:name=".BorderPursuitActivity" android:exported="false" android:screenOrientation="portrait" />
+
+        <activity android:name=".MonsterTruckActivity" android:exported="false" android:screenOrientation="portrait" />
+
+        <activity android:name=".NightConvoyActivity" android:exported="false" android:screenOrientation="portrait" />
+
+        <activity android:name=".OffRoadSafariActivity" android:exported="false" android:screenOrientation="portrait" />
+
+        <activity android:name=".OilTankerActivity" android:exported="false" android:screenOrientation="portrait" />
+
+        <activity android:name=".PushbackTugActivity" android:exported="false" android:screenOrientation="portrait" />
+
+        <activity android:name=".SchoolBusActivity" android:exported="false" android:screenOrientation="portrait" />
+
+        <activity android:name=".SnowplowActivity" android:exported="false" android:screenOrientation="portrait" />
+
+        <activity android:name=".TowTruckActivity" android:exported="false" android:screenOrientation="portrait" />
+
         <activity
             android:name=".RoadActivity"
             android:exported="false"

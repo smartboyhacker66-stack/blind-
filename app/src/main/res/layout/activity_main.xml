@@ -80,6 +80,94 @@
                 android:textSize="18sp" />
 
             <Button
+                android:id="@+id/btnAmbulance"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="72dp"
+                android:text="एम्बुलेंस रेस्क्यू / Ambulance rescue"
+                android:textSize="18sp" />
+
+            <Button
+                android:id="@+id/btnAutoRickshaw"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="72dp"
+                android:text="ऑटो रिक्शा / Auto rickshaw"
+                android:textSize="18sp" />
+
+            <Button
+                android:id="@+id/btnBorderPursuit"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="72dp"
+                android:text="बॉर्डर पर पीछा / Border pursuit"
+                android:textSize="18sp" />
+
+            <Button
+                android:id="@+id/btnMonsterTruck"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="72dp"
+                android:text="मॉन्स्टर ट्रक / Monster truck"
+                android:textSize="18sp" />
+
+            <Button
+                android:id="@+id/btnNightConvoy"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="72dp"
+                android:text="रात का काफ़िला / Night convoy"
+                android:textSize="18sp" />
+
+            <Button
+                android:id="@+id/btnOffRoadSafari"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="72dp"
+                android:text="ऑफ-रोड सफ़ारी / Off-road safari"
+                android:textSize="18sp" />
+
+            <Button
+                android:id="@+id/btnOilTanker"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="72dp"
+                android:text="ऑयल टैंकर / Oil tanker"
+                android:textSize="18sp" />
+
+            <Button
+                android:id="@+id/btnPushbackTug"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="72dp"
+                android:text="पुशबैक टग / Pushback tug"
+                android:textSize="18sp" />
+
+            <Button
+                android:id="@+id/btnSchoolBus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="72dp"
+                android:text="स्कूल बस / School bus"
+                android:textSize="18sp" />
+
+            <Button
+                android:id="@+id/btnSnowplow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="72dp"
+                android:text="स्नोप्लो / Snowplow"
+                android:textSize="18sp" />
+
+            <Button
+                android:id="@+id/btnTowTruck"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="72dp"
+                android:text="टो ट्रक / Tow truck"
+                android:textSize="18sp" />
+
+            <Button
                 android:id="@+id/btnMore"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
