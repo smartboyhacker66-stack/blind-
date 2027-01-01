@@ -234,7 +234,7 @@ private fun say(text: String, flush: Boolean = true) {
                     say(L.tr("$name \u0926\u0941\u0915\u093e\u0928 \u0938\u0947 \u0916\u093c\u0930\u0940\u0926\u093f\u090f.", "Buy $name in the shop."))
                 } else {
                     prefs.edit().putString("race_vehicle", v.id).apply()
-                    if (v.id.contains("bike")) Synth.play("ping", 0f, 0.6f) else Sfx.play("eng_${v.id}", 0.6f)
+                    Sfx.play(previewSound(v.id), 0.6f)
                     screenMenu()
                 }
             }
@@ -532,8 +532,8 @@ private fun say(text: String, flush: Boolean = true) {
         if (vehId == engineVeh && (engine != 0 || bikeAudio != null)) return
         stopEngine()
         engineVeh = vehId
-        if (bike) bikeAudio = DriveAudio().also { it.start() }
-        else engine = Sfx.playLoopRate("eng_$vehId", 0f, 0.6f)
+        engine = if (bike) Sfx.playLoopRate(bikeLoop(vehId), 0f, 0.6f)
+        else Sfx.playLoopRate("eng_$vehId", 0f, 0.6f)
     }
 
     private fun stopEngine() {
@@ -544,29 +544,45 @@ private fun say(text: String, flush: Boolean = true) {
         engineVeh = ""
     }
 
-    /** Bikes: only code-generated sounds. Cars keep the recorded ones. */
+    /** Engine loop for each bike (new generated bike sounds). */
+    private fun bikeLoop(vehId: String): String = when (vehId) {
+        "bike_sprint" -> "bike_sprint"
+        "bike_cruiser", "vip_super_bike" -> "bike_rev"
+        else -> "bike_idle"
+    }
+
+    /** Selection preview sound for each vehicle. */
+    private fun previewSound(vehId: String): String = when (vehId) {
+        "bike_nimble" -> "bike_idle"
+        "bike_sprint" -> "bike_sprint"
+        "bike_cruiser" -> "bike_rev"
+        "vip_super_bike" -> "bike_blast"
+        else -> "eng_$vehId"
+    }
+
+    /** Cars keep their recorded sounds. Bikes use the new bike sounds; other events use synth fallbacks. */
     private fun fx(name: String, vol: Float = 1f) {
         if (!veh().id.contains("bike")) { Sfx.play(name, vol); return }
-        val s = when (name) {
-            "train_approach" -> "tick"
-            "train_horn" -> "horn"
-            "train_brake_clunk", "engine_sputter" -> "khatpat"
-            "train_penalty" -> "boom"
-            "heavy_bike_crash" -> "crash"
-            "slap_sound" -> "thud"
-            "win" -> "gem"
-            else -> "ding"
+        if (name.startsWith("bike_")) { Sfx.play(name, vol); return }
+        val b = when (name) {
+            "train_brake_clunk", "engine_sputter" -> "bike_brake"
+            "train_horn" -> "bike_horn"
+            "train_penalty" -> "bike_puncture"
+            "heavy_bike_crash" -> "bike_crash"
+            "win" -> "bike_finish"
+            else -> null
         }
-        Synth.play(s, 0f, vol)
+        if (b != null) { Sfx.play(b, vol); return }
+        Synth.play(if (name == "train_approach") "tick" else if (name == "slap_sound") "thud" else "ding", 0f, vol)
     }
 
     private fun bikeFx(recorded: String, synth: String) {
-        if (engineVeh.contains("bike")) Synth.play(synth) else fx(recorded, 1f)
+        fx(recorded, 1f)
     }
 
     override fun onPause() {
         visible = false
-        if (bikeAudio != null) stopEngine()
+        if (engineVeh.contains("bike")) stopEngine()
         super.onPause()
     }
 
@@ -648,12 +664,12 @@ private fun say(text: String, flush: Boolean = true) {
             val who = e.optString("name")
             when (e.optString("type")) {
                 "skid" -> { fx("train_brake_clunk", 0.8f); say(if (mine) L.tr("आप मोड़ पर फिसल गए! गति आधी रह गई.", "You skidded on the curve! Your speed was halved.") else L.tr("$who मोड़ पर फिसल गया!", "$who skidded on the curve!"), false) }
-                "boost" -> { fx("train_horn", 0.5f); say(if (mine) L.tr("बूस्ट चालू!", "Boost on!") else L.tr("$who ने बूस्ट लिया!", "$who used boost!"), false) }
+                "boost" -> { fx(if (veh().id.contains("bike")) "bike_boost" else "train_horn", 0.5f); say(if (mine) L.tr("बूस्ट चालू!", "Boost on!") else L.tr("$who ने बूस्ट लिया!", "$who used boost!"), false) }
                 "finish" -> say(if (mine) L.tr("आप पहले फ़िनिश पर पहुँचे!", "You reached the finish first!") else L.tr("$who पहले पहुँच गया.", "$who reached the finish first."), false)
                 "left" -> if (!mine) say(L.tr("$who रेस छोड़कर चला गया.", "$who left the race."), false)
                 "slap" -> { fx("slap_sound", 1f); if (e.optBoolean("toYou")) { buzz(); say(L.tr("$who ने आपको थप्पड़ मारा!", "$who slapped you!"), false) } else say(L.tr("$who ने ${e.optString("toName")} को थप्पड़ मारा!", "$who slapped ${e.optString("toName")}!"), false) }
                 "patch_used" -> if (e.optBoolean("toYou")) say(L.tr("चेतावनी! $who ने आप पर दुर्घटना पैच लगाया है.", "Warning! $who used an Accident Patch on you."), true) else if (!mine) say(L.tr("$who ने ${e.optString("toName")} पर दुर्घटना पैच लगाया.", "$who used an Accident Patch on ${e.optString("toName")}."), false)
-                "puncture" -> { Synth.play("pin", 0f, 1f); if (e.optBoolean("toYou")) { buzz(); say(L.tr("चेतावनी! $who ने आपकी बाइक पंचर कर दी. गति बहुत घट गई.", "Warning! $who punctured your bike. Your speed has dropped a lot."), true) } else if (!mine) say(L.tr("$who ने ${e.optString("toName")} की बाइक पंचर की.", "$who punctured ${e.optString("toName")}'s bike."), false) }
+                "puncture" -> { if (veh().id.contains("bike")) fx("train_penalty", 1f) else Synth.play("pin", 0f, 1f); if (e.optBoolean("toYou")) { buzz(); say(L.tr("चेतावनी! $who ने आपकी बाइक पंचर कर दी. गति बहुत घट गई.", "Warning! $who punctured your bike. Your speed has dropped a lot."), true) } else if (!mine) say(L.tr("$who ने ${e.optString("toName")} की बाइक पंचर की.", "$who punctured ${e.optString("toName")}'s bike."), false) }
                 "accident" -> { bikeFx("heavy_bike_crash", "crash"); say(if (mine) L.tr("टक्कर! आपकी बाइक गिर गई. वर्कशॉप में मरम्मत कराइए.", "Crash! Your bike went down. Repair it at the workshop.") else L.tr("$who की बाइक टकराकर गिर गई.", "$who's bike crashed."), true) }
                 "bump" -> if (mine) { fx("train_brake_clunk", 0.5f); say(L.tr("स्पीड ब्रेकर!", "Speed breaker!"), false) }
                 "fuel_low" -> if (mine) say(L.tr("ईंधन कम है.", "Fuel is low."), false)

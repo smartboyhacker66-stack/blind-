@@ -321,7 +321,7 @@ class AmbulanceRescueActivity : AppCompatActivity() {
     }
 
     private fun extraLoops() {
-        loopSound("siren_loop", siren && engineOn && !over)
+        loopSound("ambulance_siren_wail", siren && engineOn && !over)
     }
 
     private fun toggleSiren() {
@@ -339,7 +339,7 @@ class AmbulanceRescueActivity : AppCompatActivity() {
 
     private fun honk() {
         if (!ready("horn", 600L)) return
-        Sfx.play("horn", 1f)
+        Sfx.play("ambulance_horn", 1f)
         if (!over && carGap >= 0f && carLane == lane) moveCarAside()
     }
 
