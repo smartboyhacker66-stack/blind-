@@ -44,31 +44,31 @@ function createApp(store, hub, opts = {}) {
   const race = opts.race || new Race();
   const worldHub = opts.worldHub || new WorldHub(Date.now);
   const voiceHub = opts.voiceHub || new VoiceHub(Date.now);
-  // कमरे का न्योता: ऐप खुला हो तभी जाता है (हर कुछ सेकंड में पोल होता है)
+  // Room invite: only sent while the app is open (the app polls every few seconds)
   const worldInvites = new Map();
-  const appPresence = new Map();   // userId -> आख़िरी पोल का समय
+  const appPresence = new Map();   // userId -> time of last poll
   const INVITE_MS = 60 * 1000, PRESENT_MS = 15 * 1000;
   const resetCodes = new Map();
-  const linkCodes = new Map();   // email जोड़ने का code (खाते के लिए)
-  const linkProofs = new Map();  // email का code सही निकला, अब connect बाकी
+  const linkCodes = new Map();   // code to link an email (for accounts)
+  const linkProofs = new Map();  // email code was correct, connect still pending
   const adminPanelToken = opts.adminToken !== undefined ? opts.adminToken : (process.env.ADMIN_PANEL_TOKEN || '');
   const makeInvoice = () => 'BITS-INV-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
   const FREE_VEHICLES = ['bike_nimble'];
   const DEFAULT_PRICES = { engine_fast: 3000, engine_heavy: 3000, engine_super: 5000, veh_bike_sprint: 1000, veh_bike_cruiser: 1000, veh_car_sedan: 1000, veh_car_heavy: 1000, veh_car_sport: 1000, name_verify: 300, gem_pack: 500, golden_1: 30, golden_5: 150, patch_gems: 20, puncture_patch: 40, power_patch: 1000, location_patch: 58 };
-  // Telegram यूज़रनेम: 5-32 अक्षर, अंक या _, @ के साथ या बिना
+  // Telegram username: 5-32 characters, letters, digits or _, with or without @
   const normTg = (v) => { const t = String(v || '').trim().replace(/^@/, ''); return /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(t) ? t : ''; };
   const squash = (n) => String(n || '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-  // "Blind Indian Tech Support" या BITS जैसे नाम सिर्फ़ आधिकारिक खाते के लिए
+  // Names like "Blind Indian Tech Support" or BITS are only for the official account
   const reservedName = (n) => { const q = squash(n); return q.includes('blindindiantechsupport') || q === 'bits' || q.startsWith('bitsofficial') || q.includes('bitsadmin'); };
   async function uniqueName(base) {
     let name = (base || 'Player').slice(0, 16).trim() || 'Player';
     if (reservedName(name)) name = 'Player';
-    if (await store.getVerifiedBySquash(squash(name))) name = 'Anonymous';   // किसी का सत्यापित नाम हो तो नया खिलाड़ी Anonymous
+    if (await store.getVerifiedBySquash(squash(name))) name = 'Anonymous';   // if someone has a verified name, a new player becomes Anonymous
     let n = 1, cand = name;
     while (await store.getUserByName(auth.nameKey(cand))) { n += 1; cand = name.slice(0, 16 - String(n).length) + n; }
     return cand;
   }
-  // गाड़ी की कीमत और गुण: एडमिन बॉट से बदलें (/vehicle), बिल्ड की ज़रूरत नहीं
+  // Vehicle prices and traits: change them from the admin bot (/vehicle), no build needed
   const RESERVED_NAME_KEYS = ['demon verified'];
 const VIP_ID = 'vip_super_bike';
   const FUEL = { standard: 50, heavy: 900 };
@@ -152,14 +152,14 @@ const VIP_ID = 'vip_super_bike';
     banned.delete(id); const u = users.get(id); if (u) users.delete(id);
     return 'ok';
   }
-  // समय पूरा हो चुका निलंबन अपने-आप हटाना (लॉगिन, सेशन जाँच और हर मिनट की सफ़ाई में)
+  // Automatically remove suspensions whose time is over (at login, in session checks, and in the every-minute cleanup)
   async function refreshSuspension(rec) {
     if (rec && rec.banned && !rec.permaBanned && rec.suspendedUntil && rec.suspendedUntil <= Date.now()) { await reactivate(rec.id); return { ...rec, banned: false, suspendedUntil: 0 }; }
     return rec;
   }
   const suspended = new Map();
   const fmtDate = (ms) => new Date(ms).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' });
-  // ईमेल भेजता है, अगर खाते में email सेव है. भेजने में विफलता से खेल नहीं रुकता.
+  // Sends an email if the account has an email saved. If sending fails, the game does not stop.
   function notifyMail(rec, template, data) {
     const addr = rec && mailer.decryptEmail(rec.emailEnc);
     if (!addr) return;
@@ -389,15 +389,15 @@ const VIP_ID = 'vip_super_bike';
       const okTok = adminPanelToken && tok.length === adminPanelToken.length && crypto.timingSafeEqual(Buffer.from(tok), Buffer.from(adminPanelToken));
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store');
-      if (!okTok) { res.statusCode = 403; return res.end('<!doctype html><html lang="hi"><meta charset="utf-8"><title>एडमिन पैनल</title><body><main><h1>एडमिन पैनल</h1><p>सही टोकन चाहिए. पता के अंत में ?token=आपका_टोकन जोड़िए.</p></main></body></html>'); }
+      if (!okTok) { res.statusCode = 403; return res.end('<!doctype html><html lang="en"><meta charset="utf-8"><title>Admin panel</title><body><main><h1>Admin panel</h1><p>A valid token is needed. Add ?token=YOUR_TOKEN to the end of the address.</p></main></body></html>'); }
       const vc = await getVehicleConfig(); const fuelP = FUEL; const pc = await getParts();
       const users = await store.listUsers(200);
       const rows = (o, fmt) => Object.entries(o).map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(fmt(v))}</td></tr>`).join('');
-      const html = `<!doctype html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>एडमिन पैनल - Blind Hub</title><style>body{font-family:sans-serif;font-size:1.1rem;line-height:1.6;max-width:60rem;margin:auto;padding:1rem}table{border-collapse:collapse;width:100%;margin-bottom:2rem}th,td{border:1px solid #666;padding:.5rem;text-align:left}a:focus,button:focus{outline:3px solid #06c}</style></head><body><main><h1>Blind Hub एडमिन पैनल</h1><p>बदलाव के लिए Telegram बॉट के आदेश इस्तेमाल करें: /vehicle, /price, /shop, /promo.</p>
-<h2>गाड़ियों की कीमत (गेम रुपये)</h2><table><tbody>${rows(vc, (v) => (v.free ? 'मुफ़्त' : v.price))}</tbody></table>
-<h2>ईंधन की कीमत (प्रति लीटर)</h2><table><tbody>${rows(fuelP, (v) => v)}</tbody></table>
-<h2>पुर्ज़ों की कीमत</h2><table><tbody>${rows(pc, (v) => v.label + ': ' + v.price + (v.vip ? ' (VIP)' : ''))}</tbody></table>
-<h2>खिलाड़ी (${users.length})</h2><table><thead><tr><th scope="col">नाम</th><th scope="col">गेम रुपये</th><th scope="col">मिली चीज़ें</th><th scope="col">सत्यापित</th></tr></thead><tbody>${users.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.balance)}</td><td>${esc(((u.owned) || []).length)}</td><td>${u.official ? 'हाँ' : 'नहीं'}</td></tr>`).join('')}</tbody></table></main></body></html>`;
+      const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Admin panel - Blind Hub</title><style>body{font-family:sans-serif;font-size:1.1rem;line-height:1.6;max-width:60rem;margin:auto;padding:1rem}table{border-collapse:collapse;width:100%;margin-bottom:2rem}th,td{border:1px solid #666;padding:.5rem;text-align:left}a:focus,button:focus{outline:3px solid #06c}</style></head><body><main><h1>Blind Hub Admin Panel</h1><p>To make changes, use the Telegram bot commands: /vehicle, /price, /shop, /promo.</p>
+<h2>Vehicle prices (game rupees)</h2><table><tbody>${rows(vc, (v) => (v.free ? 'Free' : v.price))}</tbody></table>
+<h2>Fuel prices (per litre)</h2><table><tbody>${rows(fuelP, (v) => v)}</tbody></table>
+<h2>Part prices</h2><table><tbody>${rows(pc, (v) => v.label + ': ' + v.price + (v.vip ? ' (VIP)' : ''))}</tbody></table>
+<h2>Players (${users.length})</h2><table><thead><tr><th scope="col">Name</th><th scope="col">Game rupees</th><th scope="col">Items owned</th><th scope="col">Verified</th></tr></thead><tbody>${users.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.balance)}</td><td>${esc(((u.owned) || []).length)}</td><td>${u.official ? 'Yes' : 'No'}</td></tr>`).join('')}</tbody></table></main></body></html>`;
       return res.end(html);
     }
 
@@ -408,7 +408,7 @@ const VIP_ID = 'vip_super_bike';
       let upd = {};
       try { upd = await readBody(req); } catch (e) { return send(res, 400, { error: 'bad_request' }); }
       send(res, 200, { ok: true });
-      admin.handleUpdate(upd).catch((e) => console.error('बॉट त्रुटि:', e && e.message));
+      admin.handleUpdate(upd).catch((e) => console.error('Bot error:', e && e.message));
       return;
     }
 
@@ -568,7 +568,7 @@ const VIP_ID = 'vip_super_bike';
       if (!rec) return send(res, 200, { ok: true, code });
       const tg = String(body.tgUser || '').replace(/^@/, '').slice(0, 40);
       await store.setSetting('help_' + code, JSON.stringify({ userId: rec.id, name: rec.name, tgUser: tg, at: Date.now() }));
-      if (admin) admin.notifyAdmin('नई मदद request: ' + code + '\nयूज़रनेम: ' + rec.name + (tg ? '\nTelegram: @' + tg : ''), [[{ text: 'मंज़ूर करें', callback_data: 'hlp_ok:' + code }, { text: 'नामंज़ूर', callback_data: 'hlp_no:' + code }]]);
+      if (admin) admin.notifyAdmin('New help request: ' + code + '\nUsername: ' + rec.name + (tg ? '\nTelegram: @' + tg : ''), [[{ text: 'Approve', callback_data: 'hlp_ok:' + code }, { text: 'Reject', callback_data: 'hlp_no:' + code }]]);
       return send(res, 200, { ok: true, code });
     }
     if (path === '/api/password/forgot' && req.method === 'POST') {
@@ -580,13 +580,13 @@ const VIP_ID = 'vip_super_bike';
       if (rec && rec.tgChat && admin && !limited(rec.id + ':fcode', 1, 60000)) {
         const code = String(Math.floor(100000 + Math.random() * 900000));
         resetCodes.set(rec.id, { hash: crypto.createHash('sha256').update(code).digest('hex'), exp: Date.now() + 600000, tries: 0 });
-        admin.sendTo(rec.tgChat, `Blind Hub: आपका पासवर्ड बदलने का कोड ${code} है. यह 10 मिनट चलेगा. किसी को मत बताइए.`);
+        admin.sendTo(rec.tgChat, `Blind Hub: your password change code is ${code}. It is valid for 10 minutes. Do not share it with anyone.`);
       }
       return send(res, 200, { ok: true });
     }
 
     if (path === '/api/link/start' && req.method === 'POST') {
-      // पुराने खाते में email जोड़ने की शुरुआत: उस email पर code जाता है. जवाब हमेशा एक जैसा रहता है.
+      // Starting to add an email to an old account: a code goes to that email. The reply is always the same.
       if (limited(ip + ':lstart', 5, 3600000)) return send(res, 429, { error: 'too_many' });
       const email = String(body.email || '').trim().toLowerCase();
       if (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'bad_email' });
@@ -618,7 +618,7 @@ const VIP_ID = 'vip_super_bike';
       return send(res, 200, { ok: true });
     }
     if (path === '/api/link/connect' && req.method === 'POST') {
-      // सबूत तीन में से एक: सही password, Telegram पर आया code (/api/password/forgot), या admin की मंज़ूरी.
+      // Proof is one of three: the correct password, a code sent on Telegram (/api/password/forgot), or admin approval.
       if (limited(ip + ':lconnect', 10, 600000)) return send(res, 429, { error: 'too_many' });
       const rec = await store.getUserByName(auth.nameKey(body.username || ''));
       const proof = rec && linkProofs.get(rec.id);
@@ -640,7 +640,7 @@ const VIP_ID = 'vip_super_bike';
       linkProofs.delete(rec.id);
       if (used === 'admin') ctl.resetApproved.delete(rec.id);
       if (used === 'telegram') resetCodes.delete(rec.id);
-      if (rec.tgChat && admin) admin.sendTo(rec.tgChat, 'Blind Hub: आपके खाते से email जुड़ गया है. अगर यह आप नहीं थे, तो तुरंत support से संपर्क करें.');
+      if (rec.tgChat && admin) admin.sendTo(rec.tgChat, 'Blind Hub: an email was added to your account. If this was not you, contact support immediately.');
       return send(res, 200, { ok: true });
     }
     if (path === '/api/password/reset' && req.method === 'POST') {
@@ -661,7 +661,7 @@ const VIP_ID = 'vip_super_bike';
       return send(res, 200, { ok: true });
     }
 
-    // आगे के सारे रास्तों में लॉगिन ज़रूरी
+    // All further routes require login
     const a = await userFromToken(req);
     if (a && a.banned) return send(res, 403, await banBody(a.id));
     if (!a) return send(res, 401, { error: 'unauthorized' });
@@ -786,7 +786,7 @@ const VIP_ID = 'vip_super_bike';
       const owned = (rec && rec.battery) || 0;
       let cost = 0; let nb = null; let pr = null; let battery = owned;
       if (owned < 1) {
-        // अपनी बैटरी नहीं है: मैकेनिक नई बैटरी लगाता है और बिल देना होता है
+        // It has no battery of its own: the mechanic fits a new battery and a bill must be paid
         const bal = await store.getBalance(user.id);
         if (bal === null || bal < BATTERY_PRICE) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: BATTERY_PRICE });
         cost = BATTERY_PRICE;
@@ -826,7 +826,7 @@ const VIP_ID = 'vip_super_bike';
     }
 
     if (path === '/api/fuel/refuel' && req.method === 'POST') {
-      // भारी ईंधन सिर्फ़ VIP बाइक में; किसी और गाड़ी में डालने पर इंजन फटता है (WRECKED)
+      // Heavy fuel only in the VIP bike; putting it in any other vehicle blows the engine (WRECKED)
       const target = String(body.vehicle || '');
       const kind = body.kind === 'heavy' ? 'heavy' : 'standard';
       const rec = await store.getUser(user.id);
@@ -885,7 +885,7 @@ const VIP_ID = 'vip_super_bike';
       const BLAST_MIN = 5000;
       const blasted = !!((rec && rec.engineBlasted) || {})[vehicle];
       const eb = { ...((rec && rec.engineBlasted) || {}) }; delete eb[vehicle];
-      // मैकेनिक ख़ुद पुर्ज़े लगाए: quote सिर्फ़ बिल दिखाता है, auto सच में पुर्ज़े जोड़कर कुल रकम काटता है
+      // The mechanic fits the parts himself: quote only shows the bill, auto really adds the parts and deducts the total
       if (body.quote === true || body.auto === true) {
         const hasVip = ((rec && rec.owned) || []).includes(VIP_ID);
         const items = []; let total = 0;
@@ -962,7 +962,7 @@ const VIP_ID = 'vip_super_bike';
       return send(res, 200, { ok: true, balance: nb, gems, invoice: pr.invoice });
     }
 
-    // ---------- मैच/लॉबी चैट: spam रोक (Golden Pass 10 सेकंड, मुफ़्त 60 सेकंड) और ऑडिट लॉग ----------
+    // ---------- Match/lobby chat: spam limit (Golden Pass 10 seconds, free 60 seconds) and audit log ----------
     if (path === '/api/chat/send' && req.method === 'POST') {
       const rec = await store.getUser(user.id);
       if (rec && rec.banned) return send(res, 403, await banBody(rec.id));
@@ -990,7 +990,7 @@ const VIP_ID = 'vip_super_bike';
       const gap = golden ? 10000 : 60000;
       return send(res, 200, { messages: (chatRooms.get(room) || []).filter((m) => m.id > since).slice(-50).map((m) => ({ id: m.id, name: m.name, text: m.text, at: m.at, mine: m.uid === user.id })), golden, gapMs: gap, waitMs: Math.max(0, last.at + gap - Date.now()) });
     }
-    // सिर्फ़ खाता बनाते समय एक बार: मोटा (लगभग शहर-स्तर) लोकेशन
+    // Only once, when creating an account: rough (about city-level) location
     if (path === '/api/origin' && req.method === 'POST') {
       const rec = await store.getUser(user.id);
       if (!rec) return send(res, 404, { error: 'no_user' });
@@ -1025,7 +1025,7 @@ const VIP_ID = 'vip_super_bike';
       return send(res, 200, { ok: true, gems: rec.gems - cost, patches, invoice: pr.invoice });
     }
 
-    // पंचर पैच: गेम रुपये से ख़रीदते हैं (40), एक बार इस्तेमाल
+    // Puncture patch: bought with game rupees (40), one use
     if (path === '/api/location_patch/buy' && req.method === 'POST') {
       const qty = Math.max(1, Math.min(5, Math.floor(Number(body.qty) || 1)));
       const cost = (await sp((await getPrices()).location_patch)) * qty;
@@ -1120,7 +1120,7 @@ const VIP_ID = 'vip_super_bike';
       if (!tok) return send(res, 503, { error: 'bot_off' });
       let code = '';
       for (let i = 0; i < 6; i++) code += String(crypto.randomInt(10));
-      const sent = await fetch(`https://api.telegram.org/bot${tok}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: rec0.tgChat, text: `Blind Hub PIN रीसेट का कोड: ${code}\nयह कोड 10 मिनट तक चलेगा. यह किसी को न बताएँ.` }) }).then((r) => r.ok).catch(() => false);
+      const sent = await fetch(`https://api.telegram.org/bot${tok}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: rec0.tgChat, text: `Blind Hub PIN reset code: ${code}\nThis code is valid for 10 minutes. Do not share it with anyone.` }) }).then((r) => r.ok).catch(() => false);
       if (!sent) return send(res, 502, { error: 'send_failed' });
       pinResetCodes.set(user.id, { code, exp: Date.now() + 600000, n: 0 });
       return send(res, 200, { ok: true });
@@ -1182,15 +1182,15 @@ const VIP_ID = 'vip_super_bike';
       if (to.minor) return send(res, 403, { error: 'recipient_blocked' });
       const bal = await store.getBalance(user.id);
       if (bal === null || bal < amount) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: amount });
-      const isGolden = !!(rec && rec.goldenUntil > Date.now()); const tax = (amount > 100 && !isGolden) ? 50 : 0;               // 100 से ऊपर के हर लेन-देन पर 50 Gems कर
-      if (tax && ((rec.gems) || 0) < tax) return send(res, 402, { error: 'need_gems', needGems: tax });   // Gems कम हों तो लेन-देन रद्द
+      const isGolden = !!(rec && rec.goldenUntil > Date.now()); const tax = (amount > 100 && !isGolden) ? 50 : 0;               // 50 Gems tax on every transaction above 100
+      if (tax && ((rec.gems) || 0) < tax) return send(res, 402, { error: 'need_gems', needGems: tax });   // transaction is cancelled if there are too few Gems
       const nb = await store.adjustBalance(user.id, -amount);
       try { await store.adjustBalance(to.id, amount); } catch (e) { await store.adjustBalance(user.id, amount); return send(res, 500, { error: 'failed' }); }
       const now = Date.now();
       await store.updateUser(user.id, { gems: (rec.gems || 0) - tax, history: [...(rec.history || []), { item: `transfer_out:${toId}`, price: amount, tax, at: now }].slice(-100) });
       const toRec = await store.getUser(to.id);
       await store.updateUser(to.id, { history: [...((toRec && toRec.history) || []), { item: 'transfer_in', price: amount, at: now }].slice(-100) });
-      await store.pushInbox(to.id, `आपको ${amount} गेम रुपये मिले. भेजने वाले का पेमेंट आईडी: ${rec.paymentId}.`);
+      await store.pushInbox(to.id, `You received ${amount} game rupees. Sender's payment ID: ${rec.paymentId}.`);
       return send(res, 200, { ok: true, balance: nb, taxGems: tax });
     }
 
@@ -1207,7 +1207,7 @@ const VIP_ID = 'vip_super_bike';
       if (buf.length < 2000 || buf.length > 4 * 1024 * 1024) return send(res, 400, { error: 'bad_audio' });
       const ext = /^[a-z0-9]{2,5}$/i.test(String(body.ext || '')) ? String(body.ext).toLowerCase() : 'm4a';
       const rec0 = await store.getUser(user.id);
-      const sent = admin ? await admin.forwardFile(buf, `consent-${user.name}.${ext}`, `अभिभावक की सहमति (ऑडियो)\nखाता: ${user.name}\nअभिभावक: ${(rec0 && rec0.guardian) || ''}\nरोकने के लिए: /suspend ${user.name}`, { inline_keyboard: [[{ text: 'मंज़ूर', callback_data: 'c_ok:' + user.id }, { text: 'नामंज़ूर', callback_data: 'c_no:' + user.id }]] }) : false;
+      const sent = admin ? await admin.forwardFile(buf, `consent-${user.name}.${ext}`, `Guardian consent (audio)\nAccount: ${user.name}\nGuardian: ${(rec0 && rec0.guardian) || ''}\nTo suspend: /suspend ${user.name}`, { inline_keyboard: [[{ text: 'Approve', callback_data: 'c_ok:' + user.id }, { text: 'Reject', callback_data: 'c_no:' + user.id }]] }) : false;
       if (!sent) return send(res, 503, { error: 'admin_unavailable' });
       await store.updateUser(user.id, { consent: 'submitted', consentAt: Date.now() });
       user.consent = 'submitted';
@@ -1265,7 +1265,7 @@ const VIP_ID = 'vip_super_bike';
         if (rec && rec.worldBag && Object.keys(rec.worldBag).length) await store.updateUser(user.id, { worldBag: {} });
         if (rec && rec.itemTaker) await store.updateUser(user.id, { itemTaker: null });
         iv.state = 'accepted';
-        // दोनों की मैच अपने-आप शुरू: मेज़बान और कम से कम 2 खिलाड़ी हों
+        // Both matches start automatically: the host and at least 2 players must be present
         const room = worldHub.roomOf(user.id);
         if (room && room.hostId === iv.fromId && room.players.size >= 2 && !room.started) worldHub.start(room.hostId);
         return send(res, 200, { ok: true, code: iv.code });
@@ -1273,7 +1273,7 @@ const VIP_ID = 'vip_super_bike';
     }
 
     if (path.startsWith('/api/voice/')) {
-      // वॉइस चैट: दोनों खिलाड़ी Golden Pass वाले होने चाहिए
+      // Voice chat: both players must have Golden Pass
       const isGolden = async (uid) => { const r = await store.getUser(uid); return !!(r && r.goldenUntil > Date.now()); };
       if (path === '/api/voice/state' && req.method === 'GET') {
         const since = Number(url.searchParams.get('since') || 0);
@@ -1301,9 +1301,9 @@ const VIP_ID = 'vip_super_bike';
       const wnow = Date.now();
       worldHub.cleanup(wnow);
       if (path === '/api/world/create' && req.method === 'POST' || path === '/api/world/join' && req.method === 'POST') {
-        // दुकान से ख़रीदी गई गेम वाली चीज़ें इसी गेम में जाती हैं, फिर ख़ाली हो जाती हैं
+        // Game items bought from the shop go into this game, then become empty again
         const rec = await store.getUser(user.id);
-        // Item Taker की सेटिंग भी इसी तरह एक बार लागू होती है, फिर ख़ाली
+        // The Item Taker setting also applies once in the same way, then it empties
         const extra = (rec && rec.worldBag) || {};
         const taker = (rec && rec.itemTaker) || null;
         const out = path.endsWith('/create') ? worldHub.create(user, { hard: !!body.hard, extra, taker }) : worldHub.join(user, body.code, extra, taker);
@@ -1356,7 +1356,7 @@ const VIP_ID = 'vip_super_bike';
       const tid = race.targetId(user.id, body.target);
       if (!tid) return send(res, 404, { error: 'no_target' });
       const t = await store.getUser(tid);
-      // Accident patch: कोई भी ढाल (Golden Pass सहित) इसे नहीं रोकती   // Golden Pass वाले सुरक्षित
+      // Accident patch: no shield (including Golden Pass) stops this   // Golden Pass holders are safe
       const r = race.accident(user.id, body.target);
       if (r.error) return reply(r);
       await store.updateUser(user.id, { patches: rec.patches - 1 });
@@ -1365,7 +1365,7 @@ const VIP_ID = 'vip_super_bike';
     if (path === '/api/race/puncture' && req.method === 'POST') {
       const rec = await store.getUser(user.id);
       if (!rec || !(rec.punctures > 0)) return send(res, 403, { error: 'no_puncture' });
-      const r = race.puncture(user.id, body.target);   // Golden Pass वाले भी सुरक्षित नहीं
+      const r = race.puncture(user.id, body.target);   // Golden Pass holders are not safe either
       if (r.error) return send(res, r.error === 'no_target' ? 404 : 409, { error: r.error });
       const left = rec.punctures - 1;
       await store.updateUser(user.id, { punctures: left });
@@ -1432,8 +1432,8 @@ const VIP_ID = 'vip_super_bike';
   if (path === '/api/shop/buy' && req.method === 'POST') {
       if ((await store.getSetting('shopOpen')) !== '1') return send(res, 403, { error: 'shop_closed' });
       const item = String(body.item || '');
-      // गेम की चीज़ें (घर में मिलने वाली + ग्रेनाइट बम): हर बार ख़रीदी जा सकती हैं
-      // विमान: बैग में एक (लॉबी या मैच में उड़ाया जाता है). Item Taker: 50 + speed गेम रुपये, सेटिंग बदलने पर फिर से ख़रीद
+      // Game items (found at home + granite bomb): can be bought again every time
+      // Plane: one in the bag (flown in the lobby or in a match). Item Taker: 50 + speed game rupees, buy again after changing the setting
       const WSHOP = { world_grenade: ['GRENADE', 50], world_knife: ['KNIFE', 30], world_medkit: ['MEDKIT', 40], world_magazine: ['MAGAZINE', 20], world_granite: ['GRANITE', 500], world_aeroplane: ['AEROPLANE', 3000] };
       const isTaker = item === 'world_itemtaker';
       if (WSHOP[item] || isTaker) {
@@ -1510,7 +1510,7 @@ const VIP_ID = 'vip_super_bike';
       return send(res, 200, { developer: !!(rec && RESERVED_NAME_KEYS.includes(auth.nameKey(rec.name))), gems: (rec && rec.gems) || 0, patches: (rec && rec.patches) || 0, punctures: (rec && rec.punctures) || 0, golden: !!(rec && rec.goldenUntil > Date.now()), goldenUntil: (rec && rec.goldenUntil) || 0, nameVerified: !!(rec && rec.nameVerified), paymentId: (rec && rec.paymentId) || '', hasPin: !!(rec && rec.payHash), verified: !!(rec && rec.official), telegramUsername: (rec && rec.tgUsername) || '', needTelegram: !(rec && rec.tgUsername), nameChangeInDays: Math.max(0, Math.ceil((((rec && rec.nameChangedAt) || 0) + 864000000 - Date.now()) / 86400000)), owned: (rec && rec.owned) || [], powerPatches: (rec && rec.powerPatches) || 0, locationPatches: (rec && rec.locationPatches) || 0, minor: !!(rec && rec.minor), consent: (rec && rec.consent) || 'na', telegram: !!(rec && rec.tgChat), inbox: (rec && rec.inbox) || [], id: user.id, name: user.name, balance: (rec && typeof rec.balance === 'number') ? rec.balance : START_BALANCE, wins: (rec && rec.wins) || 0, losses: (rec && rec.losses) || 0, level: levelOf(rec && rec.wins) });
     }
     if (path === '/api/balance' && req.method === 'GET') return send(res, 200, { balance: await store.getBalance(user.id) });
-    // खेल का जुर्माना/इनाम. सीमाएँ: जुर्माना <= 20000, इनाम <= 1000 और इनाम की गति 20 सेकंड में एक.
+    // Game fines and rewards. Limits: fine <= 20000, reward <= 1000, and reward speed is one per 20 seconds.
     if (path === '/api/balance/apply' && req.method === 'POST') {
       const amt = Number(body.amount);
       if (!Number.isInteger(amt) || amt <= 0 || (body.kind !== 'fine' && body.kind !== 'reward')) return send(res, 400, { error: 'bad_amount' });
@@ -1551,8 +1551,8 @@ const VIP_ID = 'vip_super_bike';
 
   return http.createServer((req, res) => {
     inTurn(req, res).catch((e) => {
-      console.error('त्रुटि:', e && e.message);
-      try { send(res, 500, { error: 'server_error' }); } catch (x) { /* जवाब पहले ही जा चुका */ }
+      console.error('Error:', e && e.message);
+      try { send(res, 500, { error: 'server_error' }); } catch (x) { /* response already sent */ }
     });
   });
 }
@@ -1562,7 +1562,7 @@ function start() {
   const store = createStore();
   const banned = new Set();
   const hub = new Hub(Date.now, (match, winner) => {
-    // जीत-हार के आँकड़े
+    // Win/loss stats
     match.players.forEach((p, i) => {
       store.getUser(p.id).then((u) => {
         if (!u) return;
@@ -1580,21 +1580,21 @@ function start() {
   const server = createApp(store, hub, { admin, banned, ctl, race });
   const port = Number(process.env.PORT) || 10000;
   server.listen(port, '0.0.0.0', () => {
-    console.log(`Blind Carrom server चालू, पोर्ट ${port}, डेटाबेस: ${store.kind}, टेलीग्राम बॉट: ${admin ? 'चालू' : 'बंद'}`);
+    console.log(`Blind Carrom server running, port ${port}, database: ${store.kind}, Telegram bot: ${admin ? 'on' : 'off'}`);
     if (admin) {
       botUsername(token).then(async (u) => {
         ctl.botName = u || '';
         const claimed = await store.getSetting('adminChatId').catch(() => null);
-        if (claimed) console.log('टेलीग्राम एडमिन पहले से तय है.');
-        else if (u) console.log(`एडमिन बनने का लिंक (इसे अपने फ़ोन पर खोलिए, फिर Start दबाइए): https://t.me/${u}?start=${admin.claimCode}`);
-        else console.log('बॉट का यूज़रनेम नहीं मिला. टोकन जाँचिए.');
+        if (claimed) console.log('Telegram admin is already set.');
+        else if (u) console.log(`Admin claim link (open it on your phone, then press Start): https://t.me/${u}?start=${admin.claimCode}`);
+        else console.log('Bot username not found. Check the token.');
       }).catch(() => {});
     }
     const publicUrl = process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL;
     if (admin && publicUrl) {
       setupWebhook(token, publicUrl)
-        .then((ok) => console.log('टेलीग्राम webhook:', ok ? 'लग गया' : 'नहीं लगा'))
-        .catch((e) => console.error('webhook त्रुटि:', e && e.message));
+        .then((ok) => console.log('Telegram webhook:', ok ? 'set' : 'not set'))
+        .catch((e) => console.error('webhook error:', e && e.message));
     }
   });
   return server;
