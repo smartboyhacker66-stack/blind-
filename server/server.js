@@ -356,17 +356,16 @@ const VIP_ID = 'vip_super_bike';
       const tok = String(req.headers['x-admin-token'] || '');
       const okTok = adminPanelToken && tok.length === adminPanelToken.length && crypto.timingSafeEqual(Buffer.from(tok), Buffer.from(adminPanelToken));
       if (!okTok) return send(res, 403, { error: 'forbidden' });
+      const AMT = Math.max(1, Math.floor(Number(body.amount) || 100000));
       const all = await store.listUsers(100000);
       const plan = all.map((u) => {
-        const dev = RESERVED_NAME_KEYS.includes(auth.nameKey(u.name || ''));
-        const amt = dev ? 200000 : (u.minor ? 80000 : 100000);
+        const dev = false;
+        const amt = AMT;
         return { id: u.id, amt, name: u.name || '' };
       });
       const summary = {
         total: plan.length,
-        full: plan.filter((p) => p.amt === 100000).length,
-        minors: plan.filter((p) => p.amt === 80000).length,
-        admins: plan.filter((p) => p.amt === 200000).length,
+        amount: AMT,
         totalAmount: plan.reduce((s, p) => s + p.amt, 0),
       };
       const already = !!(await store.getSetting('newYearGift2027'));
