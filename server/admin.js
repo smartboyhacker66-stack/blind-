@@ -197,7 +197,34 @@ async function doAllot(chat, idRaw, amtRaw) {
     return out(chat, 'लॉगिन हो गया. आप अब एडमिन हैं. आदेशों के लिए /help भेजें.');
   }
 
-  async function ownerStaffCommand(chat, text) {
+  const GIFT_FLAG = 'newYearGift2027';
+  const GIFT_MSG = 'New Year gift from Blind Indian Tech Support and Blind Hub. Game rupees have been added to your account. Join us on WhatsApp: https://chat.whatsapp.com/DrTsFOlnM5HCIznCQAthdD?s=cl&p=a&iam=2 | Telegram: https://t.me/blindhub_audio_trainsim';
+  async function ownerGiftCommand(chat, text) {
+    const pv = /^\/giftpreview(@\w+)?\s*$/.test(text);
+    const cf = text.match(/^\/giftconfirm(@\w+)?\s+(\d+)\s*$/);
+    if (!pv && !cf) return false;
+    const amt = cf ? Math.floor(Number(cf[2])) : 1100000;
+    const all = await store.listUsers(100000);
+    const already = !!(await store.getSetting(GIFT_FLAG));
+    if (pv) {
+      await out(chat, 'Gift preview\nUsers: ' + all.length + '\nAmount each: ' + amt + '\nTotal: ' + (all.length * amt) + '\nAlready sent: ' + (already ? 'yes' : 'no') + '\n\nTo send all: /giftconfirm ' + amt);
+      return true;
+    }
+    if (!(amt > 0)) { await out(chat, 'Amount galat hai.'); return true; }
+    if (already) { await out(chat, 'Gift pehle hi bhej diya gaya hai. Dobara nahin bhejenge.'); return true; }
+    await store.setSetting(GIFT_FLAG, '1');
+    let done = 0;
+    for (const u of all) {
+      try {
+        await store.adjustBalance(u.id, amt);
+        await store.pushInbox(u.id, 'New Year gift: ' + amt + ' game rupees added. ' + GIFT_MSG);
+        done++;
+      } catch (e) { console.error('gift fail', u.id, e && e.message); }
+    }
+    await store.addNotification(GIFT_MSG);
+    await out(chat, 'Gift sent. Credited: ' + done + ' of ' + all.length + '. Amount each: ' + amt + '.');
+    return true;
+  }  async function ownerStaffCommand(chat, text) {
     if (/^\/issuecredentials(@\w+)?\s*$/.test(text)) {
       const id = crypto.randomBytes(33).toString('base64url'); const pw = crypto.randomBytes(12).toString('base64url');
       const h = auth.hashPassword(pw);
@@ -291,6 +318,7 @@ async function handleUpdate(u) {
     if (!admin) return;
     const isOwner = String(admin) === String(chat);
     if (!isOwner && !(await isStaff(chat))) return;
+    if (isOwner && await ownerGiftCommand(chat, text)) return;
     if (isOwner && await ownerStaffCommand(chat, text)) return;
     if (!isOwner && /^\/(release|issuecredentials|revokeadmin|admins)\b/.test(text)) return void (await out(chat, 'यह आदेश सिर्फ़ मालिक के लिए है.'));
 
