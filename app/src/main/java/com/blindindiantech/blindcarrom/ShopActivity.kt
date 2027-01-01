@@ -19,6 +19,8 @@ class ShopActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var destroyed = false
     private lateinit var root: LinearLayout
+    private var offerOn = false
+    private var isDeveloper = false
     private val prefs by lazy { getSharedPreferences("blindcarrom", Context.MODE_PRIVATE) }
 
     private var shopOpen = false
@@ -69,7 +71,27 @@ class ShopActivity : AppCompatActivity() {
     private fun owned(): Set<String> = (prefs.getString("owned_items", "") ?: "").split(",").filter { it.isNotEmpty() }.toSet()
     private fun coins(): Int = prefs.getInt("road_coins", 0)
 
+    private fun loadOffer() {
+        if (Net.token != null) Net.bg({ Net.call("GET", "/api/shop/offer") }, { o ->
+            if (!destroyed && o.ok && o.json != null) {
+                offerOn = o.json.optBoolean("on")
+                isDeveloper = o.json.optBoolean("developer")
+                render()
+            }
+        })
+    }
+
+    private fun setOffer(on: Boolean) {
+        Net.bg({ Net.call("POST", "/api/shop/offer", JSONObject().put("on", on)) }, { o ->
+            if (!destroyed) {
+                if (o.ok) { offerOn = on; render(); speak(if (on) L.tr("\u0911\u092b\u093c\u0930 \u091a\u093e\u0932\u0942.", "Offer is on.") else L.tr("\u0911\u092b\u093c\u0930 \u092c\u0902\u0926.", "Offer is off.")) }
+                else speak(L.tr("\u0915\u0941\u091b \u0917\u0921\u093c\u092c\u0921\u093c \u0939\u0941\u0908.", "Something went wrong."))
+            }
+        })
+    }
+
     private fun refresh() {
+        loadOffer()
         if (Net.token != null) Net.bg({ Net.call("GET", "/api/spend") }, { sp ->
             if (!destroyed && sp.ok && sp.json != null) {
                 monthTotal = sp.json.optInt("monthTotal")
@@ -132,6 +154,8 @@ class ShopActivity : AppCompatActivity() {
     private fun render() {
         syncOwned()
         root.removeAllViews()
+        if (offerOn) Ui.text(this, root, L.tr("\u0911\u092b\u093c\u0930 \u091a\u093e\u0932\u0942: \u0926\u0941\u0915\u093e\u0928 \u0915\u0940 \u0939\u0930 \u091a\u0940\u091c\u093c \u095b\u094d\u092f\u093e\u0926\u093e \u0938\u0947 \u095b\u094d\u092f\u093e\u0926\u093e 100 \u0930\u0941\u092a\u092f\u0947 \u092e\u0947\u0902, \u0938\u093e\u0925 \u092e\u0947\u0902 2 \u0930\u0941\u092a\u092f\u0947 \u0915\u0948\u0936\u092c\u0948\u0915.", "Offer on: every shop item costs at most 100 rupees, with 2 rupees cashback."), 20f, true)
+        if (isDeveloper) btn(if (offerOn) L.tr("\u0911\u092b\u093c\u0930 \u092c\u0902\u0926 \u0915\u0930\u0947\u0902", "Turn offer off") else L.tr("\u0911\u092b\u093c\u0930 \u091a\u093e\u0932\u0942 \u0915\u0930\u0947\u0902", "Turn offer on")) { setOffer(!offerOn) }
         val head = text(L.tr("दुकान", "Shop"), 24f, true)
         head.postDelayed({ head.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }, 250)
         text(L.tr("आपके पास ${Wallet.local(this)} गेम रुपये हैं.", "You have ${Wallet.local(this)} game rupees."))
