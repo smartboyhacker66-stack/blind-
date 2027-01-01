@@ -82,8 +82,8 @@ class AutoRickshawActivity : AppCompatActivity() {
         Ui.button(this, root, L.tr("रिवर्स", "Reverse")) { toggleReverse() }
         Ui.button(this, root, L.tr("झुकाव संभालें", "Counter-Balance Tilt")) { balance() }
         Ui.button(this, root, L.tr("मीटर डाउन / किराया लें", "Meter Down / Collect Fare")) { meter() }
-        Ui.button(this, root, L.tr("सवारी: शॉर्टकट लेंगे!", "Passenger: Shortcut lenge!")) { shortcut() }
-        Ui.button(this, root, L.tr("सवारी: आगे ट्रैफ़िक है!", "Passenger: Aage traffic hai!")) { calm() }
+        Ui.button(this, root, L.tr("सवारी: शॉर्टकट लेंगे!", "Passenger: We will take the shortcut!")) { shortcut() }
+        Ui.button(this, root, L.tr("सवारी: आगे ट्रैफ़िक है!", "Passenger: Traffic ahead!")) { calm() }
 
         Ui.button(this, root, L.tr("इंजन चालू / बंद", "Engine on / off")) { toggleEngine() }
         Ui.button(this, root, L.tr("पीं-पीं हॉर्न", "Peep-Peep Horn")) { honk() }
