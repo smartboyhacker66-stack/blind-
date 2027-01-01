@@ -1291,9 +1291,10 @@ const VIP_ID = 'vip_super_bike';
     if (path === '/api/race/join' && req.method === 'POST') {
       const su = await raceSetup(user.id, body.vehicle);
       if (su.damaged) return send(res, 409, { error: 'vehicle_damaged', parts: su.damaged });
-      if (body.combo === true) {
-      const crec = await store.getUser(user.id);
-      if (!crec || !(crec.combos > 0)) return send(res, 403, { error: 'no_combo' });
+      const autoRec = await store.getUser(user.id);
+    const wantCombo = body.combo !== false && !!(autoRec && autoRec.combos > 0);
+    if (wantCombo) {
+      const crec = autoRec;
       const cr = race.join(user, body.code, su.vehicle, su.fuel, true);
       if (cr.error) return reply(cr);
       await store.updateUser(user.id, { combos: crec.combos - 1 });
