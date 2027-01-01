@@ -95,12 +95,20 @@ class AmbulanceRescueActivity : AppCompatActivity() {
     }
 
     override fun onResume() {
+        playIntro()
         super.onResume()
         running = true
         handler.removeCallbacks(loop)
         handler.post(loop)
     }
 
+    private var introPlayed = false
+    private fun playIntro() {
+        if (introPlayed) return
+        introPlayed = true
+        val seq = listOf(0L to "ambulance_call_ring", 2000L to "ambulance_footsteps", 4000L to "ambulance_door_open", 5000L to "ambulance_stretcher_wheels", 6500L to "ambulance_stretcher_load", 8000L to "ambulance_door_close")
+        for ((d, n) in seq) handler.postDelayed({ Sfx.play(n, 0.9f) }, d)
+    }
     override fun onPause() {
         running = false
         handler.removeCallbacks(loop)
