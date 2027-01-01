@@ -65,6 +65,8 @@ object Sfx {
     private val ids = HashMap<String, Int>()
 
     private val names = listOf(
+        "bike_idle", "bike_rev", "bike_sprint", "bike_brake", "bike_horn", "bike_crash", "bike_boost", "bike_puncture", "bike_blast", "bike_finish",
+        "ambulance_siren_wail", "ambulance_siren_yelp", "ambulance_horn", "ambulance_dispatch_radio", "ambulance_knock_door", "ambulance_gate_open", "ambulance_brake", "ambulance_drive_away",
         "ambulance_call_ring", "ambulance_footsteps", "ambulance_door_open", "ambulance_door_close", "ambulance_stretcher_wheels", "ambulance_stretcher_load", "coin_hit", "striker_hit", "wall_hit", "pocket", "queen_pocket", "queen_cover",
         "bus_engine_start", "bus_engine_loop", "bus_brake", "bus_door_open", "bus_door_close", "bus_horn", "bus_pothole", "bus_breaker", "bus_cow", "bus_police_whistle", "bus_complaint", "bus_coin", "bus_packet_tear", "bus_box_drop", "bus_paper_tear",
         "traffic_car_approach", "traffic_car_pass", "traffic_horn_short", "traffic_horn_double", "traffic_indicator", "traffic_signal_beep",
