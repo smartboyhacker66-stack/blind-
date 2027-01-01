@@ -103,7 +103,7 @@ class RaceActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 Fx.press(this@RaceActivity, "back")
-                if (screen == "menu") leaveAndClose() else if (screen == "lobby") screenMenu() else leaveAndClose()
+                if (screen == "menu") leaveAndClose() else if (screen == "lobby" || screen == "vehicles") screenMenu() else leaveAndClose()
             }
         })
         screenMenu()
@@ -215,6 +215,33 @@ private fun say(text: String, flush: Boolean = true) {
     }
 
     // ---------- मेन्यू ----------
+    /** All vehicles in one list: tap an owned one to select it. */
+    private fun screenVehicles() {
+        screen = "vehicles"
+        clear()
+        info(L.tr("\u0917\u093e\u0921\u093c\u0940 \u091a\u0941\u0928\u093f\u090f.", "Choose your vehicle."))
+        val mine = allowedVehicles()
+        for (v in vehicles) {
+            val name = L.tr(v.hi, v.en)
+            val trait = L.tr(v.traitHi, v.traitEn)
+            val mark = when {
+                v !in mine -> L.tr(", \u0916\u093c\u0930\u0940\u0926\u0928\u0940 \u0939\u094b\u0917\u0940", ", not owned")
+                v == veh() -> L.tr(", \u091a\u0941\u0928\u0940 \u0939\u0941\u0908", ", selected")
+                else -> ""
+            }
+            button("$name, $trait$mark") {
+                if (v !in mine) {
+                    say(L.tr("$name \u0926\u0941\u0915\u093e\u0928 \u0938\u0947 \u0916\u093c\u0930\u0940\u0926\u093f\u090f.", "Buy $name in the shop."))
+                } else {
+                    prefs.edit().putString("race_vehicle", v.id).apply()
+                    if (v.id.contains("bike")) Synth.play("ping", 0f, 0.6f) else Sfx.play("eng_${v.id}", 0.6f)
+                    screenMenu()
+                }
+            }
+        }
+        button(L.tr("\u0935\u093e\u092a\u0938", "Back"), "back") { screenMenu() }
+    }
+
     private fun screenMenu() {
         askCommentaryOnce()
         screen = "menu"
@@ -236,13 +263,7 @@ private fun say(text: String, flush: Boolean = true) {
             "दो या तीन खिलाड़ियों की रेस. अपनी गाड़ी चुनिए, गैस से तेज़ भागिए, मोड़ से पहले गति कम कीजिए, वरना फिसलेंगे. बूस्ट हर 12 सेकंड में एक बार. जो पहले पहुँचे वह जीतता है.",
             "A race for two or three players. Pick your vehicle, use the gas to speed up, slow down before curves or you will skid. Boost once every 12 seconds. First to the finish wins."
         ))
-        button(L.tr("गाड़ी: ${vehName(veh().id)}, ${L.tr(veh().traitHi, veh().traitEn)}. बदलने के लिए दबाएँ", "Vehicle: ${vehName(veh().id)}, ${veh().traitEn}. Press to change"), "fx") {
-            val list = allowedVehicles()
-            val next = list[(list.indexOf(veh()) + 1) % list.size]
-            prefs.edit().putString("race_vehicle", next.id).apply()
-            if (next.id.startsWith("bike")) Synth.play("ping", 0f, 0.6f) else Sfx.play("eng_${next.id}", 0.6f)
-            screenMenu()
-        }
+        button(L.tr("गाड़ी: ${vehName(veh().id)}, ${L.tr(veh().traitHi, veh().traitEn)}. बदलने के लिए दबाएँ", "Vehicle: ${vehName(veh().id)}, ${veh().traitEn}. Press to change"), "fx") { screenVehicles() }
         button(L.tr("खिलाड़ी: ${maxP()}. बदलने के लिए दबाएँ", "Players: ${maxP()}. Press to change"), "fx") {
             prefs.edit().putInt("race_max", if (maxP() >= 4) 2 else maxP() + 1).apply()
             screenMenu()
