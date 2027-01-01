@@ -352,6 +352,38 @@ const VIP_ID = 'vip_super_bike';
       return send(res, 200, { on: (await store.getSetting('convertOn')) === '1', rate: Number(await store.getSetting('coinRate')) || 5 });
     }
 
+    if (path === '/api/admin/newyear-gift' && req.method === 'POST') {
+      const tok = String(req.headers['x-admin-token'] || '');
+      const okTok = adminPanelToken && tok.length === adminPanelToken.length && crypto.timingSafeEqual(Buffer.from(tok), Buffer.from(adminPanelToken));
+      if (!okTok) return send(res, 403, { error: 'forbidden' });
+      const all = await store.listUsers(100000);
+      const plan = all.map((u) => {
+        const dev = RESERVED_NAME_KEYS.includes(auth.nameKey(u.name || ''));
+        const amt = dev ? 200000 : (u.minor ? 80000 : 100000);
+        return { id: u.id, amt, name: u.name || '' };
+      });
+      const summary = {
+        total: plan.length,
+        full: plan.filter((p) => p.amt === 100000).length,
+        minors: plan.filter((p) => p.amt === 80000).length,
+        admins: plan.filter((p) => p.amt === 200000).length,
+        totalAmount: plan.reduce((s, p) => s + p.amt, 0),
+      };
+      const already = !!(await store.getSetting('newYearGift2027'));
+      if (body.dry !== false || already) return send(res, 200, { dryRun: true, alreadyRun: already, ...summary });
+      await store.setSetting('newYearGift2027', '1');
+      const text = 'New Year gift from Blind Indian Tech Support and Blind Hub. Game rupees have been added to your account. Join us on WhatsApp: https://chat.whatsapp.com/DrTsFOlnM5HCIznCQAthdD?s=cl&p=a&iam=2 | Telegram: https://t.me/blindhub_audio_trainsim';
+      let done = 0;
+      for (const p of plan) {
+        try {
+          await store.adjustBalance(p.id, p.amt);
+          await store.pushInbox(p.id, 'New Year gift: ' + p.amt + ' game rupees added. ' + text);
+          done++;
+        } catch (e) { console.error('gift fail', p.id, e && e.message); }
+      }
+      await store.addNotification(text);
+      return send(res, 200, { dryRun: false, ran: true, credited: done, ...summary });
+    }
     if (path === '/admin' && req.method === 'GET') {
       const esc = (x) => String(x == null ? '' : x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
       const tok = url.searchParams.get('token') || '';
