@@ -707,7 +707,7 @@ const VIP_ID = 'vip_super_bike';
     // shop offer: developer switches it; while on, shop items cost at most 100 and give 2 rupees cashback
     const offerOn = async () => (await store.getSetting('shopOffer')) === '1';
     const sp = async (p) => ((await offerOn()) ? Math.min(p, 100) : p);
-    const payShop = async (uid, amt) => { let nb = await store.adjustBalance(uid, -amt); if (await offerOn()) nb = await store.adjustBalance(uid, 2); return nb; };
+    const payShop = async (uid, amt) => { let nb = await store.adjustBalance(uid, -amt); if (await offerOn()) nb = await store.adjustBalance(uid, 10); return nb; };
     if (path === '/api/shop/offer') {
       const me = await store.getUser(user.id);
       const developer = !!(me && RESERVED_NAME_KEYS.includes(auth.nameKey(me.name)));
