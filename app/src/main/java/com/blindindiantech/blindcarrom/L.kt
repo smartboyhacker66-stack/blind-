@@ -8,7 +8,7 @@ object L {
     private var lang = "en"
 
     fun init(ctx: Context) {
-        lang = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("lang", "en") ?: "en"
+        val saved = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("lang", null); lang = saved ?: (if (java.util.Locale.getDefault().language == "hi") "hi" else "en")
     }
 
     fun set(ctx: Context, value: String) {
