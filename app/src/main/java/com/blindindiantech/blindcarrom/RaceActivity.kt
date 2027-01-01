@@ -248,7 +248,15 @@ private fun say(text: String, flush: Boolean = true) {
             screenMenu()
         }
         button(L.tr("दूरी: ${lenM()} मीटर. बदलने के लिए दबाएँ", "Distance: ${lenM()} metres. Press to change"), "fx") {
-            prefs.edit().putInt("race_len", lengths[(lengths.indexOf(lenM()) + 1) % lengths.size]).apply()
+            val labels = lengths.map { if (it >= 1000) "${it / 1000} \u0915\u093f\u092e\u0940" else "$it \u092e\u0940\u091f\u0930" }.toTypedArray()
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(L.tr("\u0926\u0942\u0930\u0940 \u091a\u0941\u0928\u093f\u090f", "Choose distance"))
+                .setItems(labels) { _, i ->
+                    prefs.edit().putInt("race_len", lengths[i]).apply()
+                    screenMenu()
+                }
+                .setNegativeButton(L.tr("\u0930\u0926\u094d\u0926", "Cancel"), null)
+                .show()
             screenMenu()
         }
         button(L.tr("खुला कमरा बनाएँ", "Create an open room")) {
