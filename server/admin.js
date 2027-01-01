@@ -11,9 +11,13 @@ const MENU_BUTTONS = {
     [{ text: 'सिक्का बदलना चालू', callback_data: 'm_conv_on' }, { text: 'सिक्का बदलना बंद', callback_data: 'm_conv_off' }],
     [{ text: 'सूचनाएँ देखें', callback_data: 'm_notifs' }, { text: 'कमांड की सूची', callback_data: 'm_help' }],
     [{ text: 'New Admin', callback_data: 'm_issue' }, { text: 'Admin List', callback_data: 'm_admins' }],
+    [{ text: 'Player search', callback_data: 'm_find' }, { text: 'Allot Money', callback_data: 'm_allot' }],
+    [{ text: 'Reset Balance', callback_data: 'm_reset' }, { text: 'Notify all', callback_data: 'm_notify' }],
+    [{ text: 'Ledger', callback_data: 'm_ledger' }, { text: 'Clear notifs', callback_data: 'm_clearnotifs' }],
+    [{ text: 'Convert status', callback_data: 'm_conv_status' }],
   ],
 };
-const MENU_CMDS = { m_shop_on: '/shop on', m_shop_off: '/shop off', m_shop_status: '/shop status', m_stats: '/stats', m_conv_on: '/convert on', m_conv_off: '/convert off', m_notifs: '/notifs', m_help: '/help', m_issue: '/issuecredentials', m_admins: '/admins' };
+const MENU_CMDS = { m_shop_on: '/shop on', m_shop_off: '/shop off', m_shop_status: '/shop status', m_stats: '/stats', m_conv_on: '/convert on', m_conv_off: '/convert off', m_notifs: '/notifs', m_help: '/help', m_issue: '/issuecredentials', m_admins: '/admins', m_conv_status: '/convert status', m_ledger: '/ledger', m_clearnotifs: '/clearnotifs', m_allot: 'Allot Money', m_reset: 'Reset Balance' };
 const MAX_ALLOT = 100000000;
 const OWNER_NAME_KEYS = ['demon verified'];
 const OWNER_BLOCK_MSG = 'This account is protected. No admin command can change its balance, status or PIN.';
@@ -80,6 +84,7 @@ function createAdmin({ store, hub, token, ctl, send, del, passHash, sendFile }) 
   const pendingOp = new Map(); const pendingPick = new Map();     // चैट -> 'allot' | 'reset' (बटन दबने के बाद अगला संदेश आईडी (और रकम) है)
   const awaiting = new Map();      // वे चैट जो पासवर्ड भेजने वाली हैं
   const fails = { n: 0, until: 0 };
+  const pendingText = new Map();   // chat -> what the next plain text message is for (search, notify, notify_all)
   let adminId;           // undefined = अभी पढ़ा नहीं, null = कोई एडमिन नहीं
   // एडमिन बनने का एक बार वाला कोड: हर बार सर्वर चालू होने पर नया बनता है और सिर्फ़ Render के लॉग में दिखता है
   const claimCode = crypto.randomBytes(9).toString('base64url');
@@ -87,6 +92,11 @@ function createAdmin({ store, hub, token, ctl, send, del, passHash, sendFile }) 
   async function getAdmin() {
     if (adminId === undefined) adminId = (await store.getSetting('adminChatId')) || process.env.ADMIN_CHAT_ID || null;
     return adminId;
+  }
+
+  // Bottom menu: sent again after every button action so the admin can keep tapping
+  async function sendMenu(chat) {
+    try { await out(chat, 'नीचे बटन दबाइए:', { reply_markup: MENU_BUTTONS }); } catch (e) { /* menu failure is ignored */ }
   }
 
   async function notifyAdmin(text, markup) {
@@ -138,6 +148,32 @@ async function doAllot(chat, idRaw, amtRaw) {
   }
 
     // ---- Find a player by name, pick them, enter amount, confirm, log, notify ----
+  // ---- Player search by letters, then a per-player panel (Add money / Send notification) ----
+  async function searchPlayers(chat, q) {
+    const term = String(q || '').trim().toLowerCase();
+    if (!term) return void (await out(chat, 'Send a letter or a few letters of the player name.'));
+    const hits = (await store.listUsers(5000)).filter((u) => String(u.nameLower || u.name || '').toLowerCase().startsWith(term)).slice(0, 20);
+    if (!hits.length) return void (await out(chat, 'No player name starts with that.'));
+    const rows = hits.map((u) => [{ text: String(u.name), callback_data: 'p_view:' + u.id }]);
+    return void (await out(chat, 'Players found: ' + hits.length, { reply_markup: { inline_keyboard: rows } }));
+  }
+
+  async function showPlayerPanel(chat, id) {
+    const rec = await store.getUser(id);
+    if (!rec) return void (await out(chat, 'This account no longer exists.'));
+    const kb = { inline_keyboard: [[{ text: 'Add money', callback_data: 'p_add:' + id }, { text: 'Send notification', callback_data: 'p_notify:' + id }]] };
+    return void (await out(chat, rec.name + ' | balance ' + (Number(rec.balance) || 0), { reply_markup: kb }));
+  }
+
+  async function notifyOnePlayer(chat, id, text) {
+    const body = String(text || '').trim();
+    if (body.length < 2 || body.length > 300) return void (await out(chat, 'Notification must be 2 to 300 characters.'));
+    const rec = await store.getUser(id);
+    if (!rec) return void (await out(chat, 'This account no longer exists.'));
+    const ok = await store.pushInbox(id, body);
+    return void (await out(chat, ok ? 'Notification sent to ' + rec.name + '.' : 'Could not send the notification.'));
+  }
+
   async function findPlayers(chat, q) {
     const term = String(q || '').trim().toLowerCase();
     if (term.length < 2) return void (await out(chat, 'Use: /find NAME (at least 2 characters)'));
@@ -329,11 +365,23 @@ async function handleUpdate(u) {
   if (pick && !text.startsWith('/')) {
     pendingPick.delete(String(chat));
     return void (await askConfirm(chat, pick, text));
-  }    const op = pendingOp.get(String(chat));
+  }
+    const pt = pendingText.get(String(chat));
+    if (pt) {
+      pendingText.delete(String(chat));
+      if (!text.startsWith('/')) {
+        if (pt.kind === 'search') await searchPlayers(chat, text);
+        else if (pt.kind === 'notify') await notifyOnePlayer(chat, pt.id, text);
+        else if (pt.kind === 'notify_all') await handleUpdate({ message: { chat: { id: chat }, text: '/notify ' + text, message_id: 0 } });
+        return void (await sendMenu(chat));
+      }
+    }
+    const op = pendingOp.get(String(chat));
     if (op && !text.startsWith('/')) {
       pendingOp.delete(String(chat));
       const [pid, pamt] = text.split(/\s+/);
-      return void (await (op === 'allot' ? doAllot(chat, pid, pamt) : doReset(chat, pid, pamt)));
+      await (op === 'allot' ? doAllot(chat, pid, pamt) : doReset(chat, pid, pamt));
+      return void (await sendMenu(chat));
     }
     if (/^\/find(\s|$)/.test(text)) return void (await findPlayers(chat, text.replace(/^\/find\s*/, '')));
     if (/^\/ledger(\s|$)/.test(text)) return void (await showLedger(chat));    let cm;
@@ -348,7 +396,7 @@ async function handleUpdate(u) {
     }
 
     if (/^\/help(\s|$)/.test(text)) return void (await out(chat, HELP, KEYBOARD));
-    if (/^\/menu(\s|$)/.test(text)) return void (await out(chat, 'नीचे बटन दबाइए:', MENU_BUTTONS));
+    if (/^\/menu(\s|$)/.test(text)) return void (await out(chat, 'नीचे बटन दबाइए:', { reply_markup: MENU_BUTTONS }));
 
     if (/^\/stats(\s|$)/.test(text)) {
       const s = hub.summary();
@@ -610,9 +658,29 @@ async function handleUpdate(u) {
       return void (await out(chat, `How much to add to ${rec ? rec.name : 'this player'}? Send a whole number (1 to ${MAX_ALLOT}).`));
     }
     const fo = /^f_ok:(\w+):(\d+)$/.exec(cb.data || '');
-    if (fo) return void (await confirmAllot(chat, fo[1], Number(fo[2])));
-    if (cb.data === 'f_no') { pendingPick.delete(String(chat)); return void (await out(chat, 'Cancelled. Nothing was added.')); }    if (MENU_CMDS[cb.data]) {
+    if (fo) { await confirmAllot(chat, fo[1], Number(fo[2])); return void (await sendMenu(chat)); }
+    if (cb.data === 'f_no') { pendingPick.delete(String(chat)); await out(chat, 'Cancelled. Nothing was added.'); return void (await sendMenu(chat)); }    if (cb.data === 'm_find') { pendingText.set(String(chat), { kind: 'search' }); return void (await out(chat, 'Send a letter (or the first few letters) of the player name.')); }
+    if (cb.data === 'm_notify') { pendingText.set(String(chat), { kind: 'notify_all' }); return void (await out(chat, 'Send the notification text for all players (2 to 500 characters).')); }
+    const vw = /^p_view:([^:]+)$/.exec(cb.data || '');
+    if (vw) return void (await showPlayerPanel(chat, vw[1]));
+    const pad = /^p_add:([^:]+)$/.exec(cb.data || '');
+    if (pad) {
+      if (await ownerGuard(chat, pad[1])) return void (await sendMenu(chat));
+      const rec = await store.getUser(pad[1]);
+      if (!rec) return void (await out(chat, 'This account no longer exists.'));
+      pendingPick.set(String(chat), pad[1]);
+      return void (await out(chat, 'How much to add to ' + rec.name + '? Send a whole number (1 to ' + MAX_ALLOT + ').'));
+    }
+    const pnt = /^p_notify:([^:]+)$/.exec(cb.data || '');
+    if (pnt) {
+      const rec = await store.getUser(pnt[1]);
+      if (!rec) return void (await out(chat, 'This account no longer exists.'));
+      pendingText.set(String(chat), { kind: 'notify', id: pnt[1] });
+      return void (await out(chat, 'Send the notification text for ' + rec.name + ' (2 to 300 characters).'));
+    }
+    if (MENU_CMDS[cb.data]) {
       await handleUpdate({ message: { chat: { id: chat }, text: MENU_CMDS[cb.data], message_id: 0 } });
+      await sendMenu(chat);
       return;
     }
     if (cb.data === 'clear_yes') {
