@@ -713,6 +713,17 @@ const VIP_ID = 'vip_super_bike';
       await store.updateUser(user.id, { ...upd, history: pr.hist });
       return send(res, 200, { ok: true, balance: nb, granted: tier.grants, invoice: pr.invoice });
     }
+    if (path === '/api/combo/buy' && req.method === 'POST') {
+      const COMBO_PRICE = 200;
+      const rec = await store.getUser(user.id);
+      const bal = await store.getBalance(user.id);
+      if (bal === null || bal < COMBO_PRICE) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: COMBO_PRICE });
+      const nb = await store.adjustBalance(user.id, -COMBO_PRICE);
+      const combos = ((rec && rec.combos) || 0) + 1;
+      const pr = await recordPurchase(rec, 'combo_patch', COMBO_PRICE);
+      await store.updateUser(user.id, { combos, history: pr.hist });
+      return send(res, 200, { ok: true, balance: nb, combos, invoice: pr.invoice });
+    }
     if (path === '/api/battery/buy' && req.method === 'POST') {
       const BATTERY_PRICE = 100;
       const rec = await store.getUser(user.id);
@@ -1280,7 +1291,16 @@ const VIP_ID = 'vip_super_bike';
     if (path === '/api/race/join' && req.method === 'POST') {
       const su = await raceSetup(user.id, body.vehicle);
       if (su.damaged) return send(res, 409, { error: 'vehicle_damaged', parts: su.damaged });
-      return reply(race.join(user, body.code, su.vehicle, su.fuel));
+      const autoRec = await store.getUser(user.id);
+    const wantCombo = body.combo !== false && !!(autoRec && autoRec.combos > 0);
+    if (wantCombo) {
+      const crec = autoRec;
+      const cr = race.join(user, body.code, su.vehicle, su.fuel, true);
+      if (cr.error) return reply(cr);
+      await store.updateUser(user.id, { combos: crec.combos - 1 });
+      return reply(cr);
+    }
+    return reply(race.join(user, body.code, su.vehicle, su.fuel));
     }
     if (path === '/api/race/state') { const st = race.state(user.id); if (!st.error) await raceAfter(user.id); return reply(st); }
     if (path === '/api/race/slap' && req.method === 'POST') return reply(race.slap(user.id, body.target));

@@ -72,13 +72,13 @@ class Race {
     return { code, max, length };
   }
 
-  join(user, code, vehicle, fuel) {
+  join(user, code, vehicle, fuel, combo = false) {
     const room = this.rooms.get(String(code));
     if (!room || room.status !== 'waiting') return { error: 'not_found' };
     if (room.players.some((p) => p.id === user.id)) return { error: 'own_room' };
     if (room.players.length >= room.max) return { error: 'full' };
     this.leave(user.id);
-    room.players.push(this._player(user, vehicle, fuel));
+    const joined = this._player(user, vehicle, fuel); joined.combo = !!combo; room.players.push(joined);
     this.byUser.set(user.id, room.code);
     if (room.players.length >= room.max) this._begin(room);
     return { code: room.code };
@@ -268,11 +268,22 @@ class Race {
     return { id: user.id, name: user.name, vehicle: v, pos: 0, v: 0, gas: false, brake: false, boostUntil: 0, boostReadyAt: 0, finished: false, time: 0, curve: 0, bump: 0, left: false,
       fuel: tank, startFuel: tank, lowTold: false, stalled: false, evacUntil: 0, crashed: false, destroyed: [], lastSlapAt: -Infinity };
   }
+  // Combo patch: armed holders hit every other player when the race starts. The holder is never hit by their own combo. Effect is silent until then.
+  _applyCombos(room) {
+    for (const holder of room.players.filter((p) => p.combo)) {
+      for (const q of room.players) {
+        if (q.id === holder.id || q.left || q.finished) continue;
+        q.punctureUntil = room.startAt + PUNCTURE_MS;
+        q.crashed = true; q.left = true; q.v = 0; q.destroyed = PARTS.slice();
+        this._ev(room, 'engine_blast', holder.id, { to: q.id, parts: PARTS.slice() });
+      }
+    }
+  }
   _room(userId) { const c = this.byUser.get(userId); return c ? this.rooms.get(c) : null; }
   _ev(room, type, who, extra = {}) { room.seq += 1; room.events.push({ n: room.seq, type, who, ...extra }); if (room.events.length > 40) room.events.shift(); }
 
   _advance(room, now) {
-    if (room.status === 'countdown' && now >= room.startAt) { room.status = 'racing'; room.last = room.startAt; }
+    if (room.status === 'countdown' && now >= room.startAt) { room.status = 'racing'; room.last = room.startAt; this._applyCombos(room); }
     if (room.status !== 'racing') return;
     const curves = curvesFor(room.length);
     let t = room.last; let guard = 0;
