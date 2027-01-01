@@ -704,15 +704,28 @@ const VIP_ID = 'vip_super_bike';
       return send(res, 200, { ok: true, name });
     }
 
+    // shop offer: developer switches it; while on, shop items cost at most 100 and give 2 rupees cashback
+    const offerOn = async () => (await store.getSetting('shopOffer')) === '1';
+    const sp = async (p) => ((await offerOn()) ? Math.min(p, 100) : p);
+    const payShop = async (uid, amt) => { let nb = await store.adjustBalance(uid, -amt); if (await offerOn()) nb = await store.adjustBalance(uid, 2); return nb; };
+    if (path === '/api/shop/offer') {
+      const me = await store.getUser(user.id);
+      const developer = !!(me && RESERVED_NAME_KEYS.includes(auth.nameKey(me.name)));
+      if (req.method === 'POST') {
+        if (!developer) return send(res, 403, { error: 'developer_only' });
+        await store.setSetting('shopOffer', body.on === true ? '1' : '0');
+      }
+      return send(res, 200, { ok: true, on: await offerOn(), developer });
+    }
     if (path === '/api/vip/buy' && req.method === 'POST') {
       if ((await store.getSetting('shopOpen')) !== '1') return send(res, 403, { error: 'shop_closed' });
       const rec = await store.getUser(user.id);
       const owned = (rec && rec.owned) || [];
       if (owned.includes(VIP_ID)) return send(res, 409, { error: 'already_owned' });
-      const price = await vipPrice();
+      const price = await sp(await vipPrice());
       const bal = await store.getBalance(user.id);
       if (bal === null || bal < price) return send(res, 402, { error: 'insufficient', balance: bal || 0, price });
-      const nb = await store.adjustBalance(user.id, -price);
+      const nb = await payShop(user.id, price);
       const fuel = { ...((rec && rec.fuel) || {}), heavy: ((rec && rec.fuel && rec.fuel.heavy) || 0) + 40 };
       const pr = await recordPurchase(rec, VIP_ID, price);
       await store.updateUser(user.id, { owned: [...owned, VIP_ID], fuel, history: pr.hist });
@@ -724,7 +737,7 @@ const VIP_ID = 'vip_super_bike';
       const rec = await store.getUser(user.id);
       const bal = await store.getBalance(user.id);
       if (bal === null || bal < BLASTER_PRICE) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: BLASTER_PRICE });
-      const nb = await store.adjustBalance(user.id, -BLASTER_PRICE);
+      const nb = await payShop(user.id, BLASTER_PRICE);
       const blasters = ((rec && rec.blasters) || 0) + 1;
       const pr = await recordPurchase(rec, 'engine_blaster', BLASTER_PRICE);
       await store.updateUser(user.id, { blasters, history: pr.hist });
@@ -733,11 +746,12 @@ const VIP_ID = 'vip_super_bike';
     if (path === '/api/protection/buy' && req.method === 'POST') {
       const TIERS = { heavy: { price: 2000, grants: ['patches', 'powerPatches', 'locationPatches'] }, medium: { price: 1000, grants: ['patches', 'powerPatches'] }, light: { price: 500, grants: ['patches'] } };
       const tier = TIERS[body.tier];
+      if (tier) tier.price = await sp(tier.price);
       if (!tier) return send(res, 400, { error: 'bad_tier' });
       const rec = await store.getUser(user.id);
       const bal = await store.getBalance(user.id);
       if (bal === null || bal < tier.price) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: tier.price });
-      const nb = await store.adjustBalance(user.id, -tier.price);
+      const nb = await payShop(user.id, tier.price);
       const upd = {};
       for (const k of tier.grants) upd[k] = ((rec && rec[k]) || 0) + 1;
       const pr = await recordPurchase(rec, 'protection_' + body.tier, tier.price);
@@ -745,11 +759,11 @@ const VIP_ID = 'vip_super_bike';
       return send(res, 200, { ok: true, balance: nb, granted: tier.grants, invoice: pr.invoice });
     }
     if (path === '/api/combo/buy' && req.method === 'POST') {
-      const COMBO_PRICE = 200;
+      const COMBO_PRICE = await sp(200);
       const rec = await store.getUser(user.id);
       const bal = await store.getBalance(user.id);
       if (bal === null || bal < COMBO_PRICE) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: COMBO_PRICE });
-      const nb = await store.adjustBalance(user.id, -COMBO_PRICE);
+      const nb = await payShop(user.id, COMBO_PRICE);
       const combos = ((rec && rec.combos) || 0) + 1;
       const pr = await recordPurchase(rec, 'combo_patch', COMBO_PRICE);
       await store.updateUser(user.id, { combos, history: pr.hist });
@@ -989,11 +1003,11 @@ const VIP_ID = 'vip_super_bike';
 
     if (path === '/api/golden/buy' && req.method === 'POST') {
       const months = Number(body.months) === 5 ? 5 : 1;
-      const cost = (await getPrices())[months === 5 ? 'golden_5' : 'golden_1'];
+      const cost = await sp((await getPrices())[months === 5 ? 'golden_5' : 'golden_1']);
       const rec = await store.getUser(user.id);
       const bal = await store.getBalance(user.id);
       if (bal === null || bal < cost) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: cost });
-      const nb = await store.adjustBalance(user.id, -cost);
+      const nb = await payShop(user.id, cost);
       const until = Math.max(Date.now(), (rec && rec.goldenUntil) || 0) + months * 30 * DAY;
       const pr = await recordPurchase(rec, `golden_pass_${months}m`, cost);
       await store.updateUser(user.id, { goldenUntil: until, history: pr.hist });
@@ -1014,11 +1028,11 @@ const VIP_ID = 'vip_super_bike';
     // पंचर पैच: गेम रुपये से ख़रीदते हैं (40), एक बार इस्तेमाल
     if (path === '/api/location_patch/buy' && req.method === 'POST') {
       const qty = Math.max(1, Math.min(5, Math.floor(Number(body.qty) || 1)));
-      const cost = (await getPrices()).location_patch * qty;
+      const cost = (await sp((await getPrices()).location_patch)) * qty;
       const rec = await store.getUser(user.id);
       const bal = await store.getBalance(user.id);
       if (bal === null || bal < cost) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: cost });
-      const nb = await store.adjustBalance(user.id, -cost);
+      const nb = await payShop(user.id, cost);
       const pr = await recordPurchase(rec, `location_patch x${qty}`, cost);
       const locationPatches = ((rec && rec.locationPatches) || 0) + qty;
       await store.updateUser(user.id, { locationPatches, history: pr.hist });
@@ -1076,22 +1090,22 @@ const VIP_ID = 'vip_super_bike';
     }
     if (path === '/api/power_patch/buy' && req.method === 'POST') {
       const qty = Math.max(1, Math.min(5, Math.floor(Number(body.qty) || 1)));
-      const cost = (await getPrices()).power_patch * qty;
+      const cost = (await sp((await getPrices()).power_patch)) * qty;
       const rec = await store.getUser(user.id);
       const bal = await store.getBalance(user.id);
       if (bal === null || bal < cost) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: cost });
-      const nb = await store.adjustBalance(user.id, -cost);
+      const nb = await payShop(user.id, cost);
       const pr = await recordPurchase(rec, `power_patch x${qty}`, cost);
       const powerPatches = ((rec && rec.powerPatches) || 0) + qty;
       await store.updateUser(user.id, { powerPatches, history: pr.hist });
       return send(res, 200, { ok: true, balance: nb, powerPatches, invoice: pr.invoice });
     }    if (path === '/api/puncture/buy' && req.method === 'POST') {
       const qty = Math.max(1, Math.min(5, Math.floor(Number(body.qty) || 1)));
-      const cost = (await getPrices()).puncture_patch * qty;
+      const cost = (await sp((await getPrices()).puncture_patch)) * qty;
       const rec = await store.getUser(user.id);
       const bal = await store.getBalance(user.id);
       if (bal === null || bal < cost) return send(res, 402, { error: 'insufficient', balance: bal || 0, price: cost });
-      const nb = await store.adjustBalance(user.id, -cost);
+      const nb = await payShop(user.id, cost);
       const pr = await recordPurchase(rec, `puncture_patch x${qty}`, cost);
       const punctures = ((rec && rec.punctures) || 0) + qty;
       await store.updateUser(user.id, { punctures, history: pr.hist });
@@ -1432,8 +1446,9 @@ const VIP_ID = 'vip_super_bike';
         } else [key, wprice] = WSHOP[item];
         const wrec = await store.getUser(user.id);
         const bal0 = await store.getBalance(user.id);
-        if (bal0 === null || bal0 < wprice) return send(res, 402, { error: 'insufficient', balance: bal0 || 0, price: wprice });
-        const nbw = await store.adjustBalance(user.id, -wprice);
+        wprice = await sp(wprice);
+      if (bal0 === null || bal0 < wprice) return send(res, 402, { error: 'insufficient', balance: bal0 || 0, price: wprice });
+        const nbw = await payShop(user.id, wprice);
         const prw = await recordPurchase(wrec, item, wprice);
         if (isTaker) {
           await store.updateUser(user.id, { itemTaker: taker, history: prw.hist });
@@ -1447,12 +1462,13 @@ const VIP_ID = 'vip_super_bike';
       let price = (await getPrices())[item];
       if (!price && item.startsWith('route_')) { const rr = (await getRoutes())[item]; if (rr && rr.active) price = rr.price; }
       if (!price) return send(res, 400, { error: 'bad_item' });
+      price = await sp(price);
       const rec = await store.getUser(user.id);
       const owned = (rec && rec.owned) || [];
       if (owned.includes(item)) return send(res, 409, { error: 'already_owned' });
       const bal = await store.getBalance(user.id);
       if (bal === null || bal < price) return send(res, 402, { error: 'insufficient', balance: bal || 0, price });
-      const nb = await store.adjustBalance(user.id, -price);
+      const nb = await payShop(user.id, price);
       const pr = await recordPurchase(rec, item, price);
       await store.updateUser(user.id, { owned: [...owned, item], history: pr.hist });
       return send(res, 200, { ok: true, balance: nb, item, invoice: pr.invoice });
