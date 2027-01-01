@@ -851,6 +851,7 @@ const VIP_ID = 'vip_super_bike';
           items.push({ part: x, label: pd.label, price, fromStock: price === 0 }); total += price;
         }
         items.push({ part: feeId, label: all[feeId].label, price: fee }); total += fee;
+        if (blasted && total > 0) { items.push({ part: 'blast_multiplier', label: 'Blast damage x15', price: total * 14, fromStock: false }); total = total * 15; }
         if (blasted && total < BLAST_MIN) { items.push({ part: 'engine_rebuild', label: 'Engine Rebuild', price: BLAST_MIN - total, fromStock: false }); total = BLAST_MIN; }
         if (body.quote === true) return send(res, 200, { ok: true, quote: true, items, total });
         const bal2 = await store.getBalance(user.id);
